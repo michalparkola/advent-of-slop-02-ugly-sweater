@@ -1,6 +1,6 @@
 // A cartoon person seen from the front, with joints that scenes can move.
 import { ease, lerp, onTick, pick, tween } from './anim';
-import { el, g, set } from './svg';
+import { INK, el, g, mix, painted, set } from './svg';
 import { TORSO_PATH, drawSleeve, drawTorso, type Sweater } from './sweaters';
 
 export type Face = 'smile' | 'smug' | 'worried' | 'scream' | 'dead' | 'whistle' | 'grim';
@@ -17,6 +17,8 @@ export interface Look {
 const SKINS = ['#f2c9a5', '#e0ac85', '#c68a5f', '#8d5a3b', '#5e3a24', '#f6d7bd'];
 const HAIRS = ['#2b1b10', '#5a3418', '#c8892e', '#e3c27a', '#1a1a1a', '#8a8a8a', '#a8351c'];
 const PANTS = ['#2c3e66', '#3a3a3a', '#5c4a32', '#28384a', '#4a2b2b'];
+
+const INKED = { stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' } as const;
 
 export const randomLook = (): Look => ({
   skin: pick(SKINS),
@@ -47,6 +49,11 @@ export class Guy {
   private readonly face: SVGGElement;
   private readonly sweaterParts: SVGGElement[] = [];
   private readonly stopTick: () => void;
+  private static count = 0;
+  /** Painted fills for this guy's skin, hair and trousers. */
+  private readonly skinPaint: string;
+  private readonly hairPaint: string;
+  private readonly pantsPaint: string;
   /** The knitted motif on the chest and the sweater body it is on, if the guy wears a sweater. */
   motif: SVGGElement | undefined;
   torso: SVGGElement | undefined;
@@ -75,19 +82,23 @@ export class Guy {
     readonly sweater: Sweater | 'janitor',
   ) {
     this.root = g(parent, { class: 'guy' });
-    el('ellipse', { cx: 0, cy: 0, rx: 74, ry: 13, fill: '#000', opacity: 0.28, class: 'shadow' }, this.root);
+    Guy.count += 1;
+    this.skinPaint = painted(this.root, look.skin, 0.28, 0.3);
+    this.hairPaint = painted(this.root, look.hair, 0.35, 0.4);
+    this.pantsPaint = painted(this.root, look.pants, 0.2, 0.4);
+    el('ellipse', { cx: 6, cy: 2, rx: 92, ry: 17, fill: 'url(#floor-shadow)', class: 'shadow' }, this.root);
     this.body = g(this.root);
 
     this.legL = this.leg(-1);
     this.legR = this.leg(1);
     // Hips: the top of the trousers, under the hem.
-    el('path', { d: 'M -54 -204 L 54 -204 Q 58 -178 52 -160 Q 26 -150 0 -158 Q -26 -150 -52 -160 Q -58 -178 -54 -204 Z', fill: look.pants }, this.body);
+    el('path', { d: 'M -54 -204 L 54 -204 Q 58 -178 52 -160 Q 26 -150 0 -158 Q -26 -150 -52 -160 Q -58 -178 -54 -204 Z', fill: painted(this.root, look.pants), ...INKED }, this.body);
 
     const jacket = sweater === 'janitor';
     const top = jacket ? AHTI_LOOK.tee : look.tee;
-    el('path', { d: 'M -15 -372 L 15 -372 L 18 -344 Q 0 -336 -18 -344 Z', fill: look.skin }, this.body);
+    el('path', { d: 'M -15 -372 L 15 -372 L 18 -344 Q 0 -336 -18 -344 Z', fill: this.skinPaint, ...INKED }, this.body);
     el('path', { d: 'M -15 -364 Q 0 -352 15 -364 L 15 -356 Q 0 -346 -15 -356 Z', fill: '#000', opacity: 0.12 }, this.body);
-    el('path', { d: TORSO_PATH, fill: top, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 2 }, this.body);
+    el('path', { d: TORSO_PATH, fill: painted(this.root, top), ...INKED }, this.body);
     el('path', { d: TORSO_PATH, fill: 'url(#shade)' }, this.body);
     if (jacket) {
       this.drawOveralls();
@@ -115,14 +126,18 @@ export class Guy {
     const outer = g(this.body, { transform: `scale(${side} 1)` });
     const leg = g(outer);
     const pants = this.look.pants;
-    el('path', { d: 'M -26 0 L 24 0 Q 25 80 19 164 L -21 164 Q -28 80 -26 0 Z', fill: pants }, leg);
-    el('path', { d: 'M -26 0 L 24 0 Q 25 80 19 164 L -21 164 Q -28 80 -26 0 Z', fill: 'url(#shade)' }, leg);
-    el('path', { d: 'M -3 10 Q -2 90 -1 160', fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.18 }, leg);
-    el('path', { d: 'M -22 150 Q 0 158 20 150', fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.2 }, leg);
-    // The shoe: toe out, heel under the leg.
-    el('path', { d: 'M 16 160 Q 22 170 20 180 L -36 180 Q -48 180 -46 171 Q -44 162 -28 160 Z', fill: '#2a1a10' }, leg);
-    el('path', { d: 'M 20 180 L -36 180 Q -48 180 -46 174 L 20 174 Z', fill: '#120a06' }, leg);
-    el('path', { d: 'M -36 165 Q -30 162 -22 163', fill: 'none', stroke: '#fff', 'stroke-width': 2, opacity: 0.18, 'stroke-linecap': 'round' }, leg);
+    const trouser = 'M -26 0 L 24 0 Q 25 80 19 164 L -21 164 Q -28 80 -26 0 Z';
+    el('path', { d: trouser, fill: this.pantsPaint }, leg);
+    el('path', { d: trouser, fill: 'url(#shade)' }, leg);
+    // A pressed crease with a lit edge, and the break of the cloth over the shoe.
+    el('path', { d: 'M -3 10 Q -2 90 -1 160', fill: 'none', stroke: INK, 'stroke-width': 2, opacity: 0.35 }, leg);
+    el('path', { d: 'M -6 14 Q -5 90 -4 156', fill: 'none', stroke: '#fff', 'stroke-width': 1.4, opacity: 0.14 }, leg);
+    el('path', { d: 'M -22 150 Q 0 158 20 150 M -18 126 Q -6 132 2 126', fill: 'none', stroke: INK, 'stroke-width': 2, opacity: 0.3, 'stroke-linecap': 'round' }, leg);
+    el('path', { d: trouser, fill: 'none', ...INKED }, leg);
+    // The shoe: toe out, heel under the leg, polished.
+    el('path', { d: 'M 16 160 Q 22 170 20 180 L -36 180 Q -48 180 -46 171 Q -44 162 -28 160 Z', fill: '#3a2414', ...INKED }, leg);
+    el('path', { d: 'M 18 176 L -38 176 Q -46 176 -45 172', fill: 'none', stroke: '#120a06', 'stroke-width': 4, 'stroke-linecap': 'round' }, leg);
+    el('path', { d: 'M -38 166 Q -31 162 -22 163', fill: 'none', stroke: '#ffe2b0', 'stroke-width': 2.4, opacity: 0.45, 'stroke-linecap': 'round' }, leg);
     return leg;
   }
 
@@ -136,16 +151,19 @@ export class Guy {
     const skin = this.look.skin;
     const tee = sweater ? this.look.tee : AHTI_LOOK.tee;
     const upperArm = 'M -17 0 Q -17 -16 0 -16 Q 17 -16 17 0 Q 17 40 13 74 L -13 74 Q -17 40 -17 0 Z';
-    el('path', { d: upperArm, fill: skin }, arm);
-    el('path', { d: 'M -21 0 Q -21 -20 0 -20 Q 21 -20 21 0 L 20 40 Q 0 46 -20 40 Z', fill: tee }, arm);
+    void skin;
+    el('path', { d: upperArm, fill: this.skinPaint, ...INKED }, arm);
+    el('path', { d: 'M -21 0 Q -21 -20 0 -20 Q 21 -20 21 0 L 20 40 Q 0 46 -20 40 Z', fill: painted(this.root, tee), ...INKED }, arm);
     const fore = g(arm);
-    el('circle', { cx: 0, cy: 0, r: 13, fill: skin }, fore);
-    el('path', { d: 'M -13 0 Q -14 34 -10 62 L 10 62 Q 14 34 13 0 Z', fill: skin }, fore);
+    el('circle', { cx: 0, cy: 0, r: 14.5, fill: INK }, fore);
+    el('circle', { cx: 0, cy: 0, r: 13, fill: this.skinPaint }, fore);
+    el('path', { d: 'M -13 0 Q -14 34 -10 62 L 10 62 Q 14 34 13 0', fill: this.skinPaint, ...INKED }, fore);
     // A mitten of a hand with the thumb towards the body.
     const hand = g(fore, { transform: 'translate(0 60)' });
-    el('path', { d: 'M 8 2 C 17 2 21 12 15 18 C 11 16 9 11 8 7 Z', fill: skin, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5 }, hand);
-    el('path', { d: 'M -12 -2 C -15 14 -11 28 0 29 C 11 29 13 16 12 -2 Z', fill: skin, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5 }, hand);
-    el('path', { d: 'M -6 16 L -6 25 M 0 17 L 0 27 M 6 16 L 6 24', stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5, 'stroke-linecap': 'round' }, hand);
+    el('path', { d: 'M 8 2 C 17 2 21 12 15 18 C 11 16 9 11 8 7 Z', fill: this.skinPaint, ...INKED, 'stroke-width': 2.5 }, hand);
+    el('path', { d: 'M -12 -2 C -15 14 -11 28 0 29 C 11 29 13 16 12 -2 Z', fill: this.skinPaint, ...INKED, 'stroke-width': 2.5 }, hand);
+    el('path', { d: 'M -6 16 L -6 25 M 0 17 L 0 27 M 6 16 L 6 24', stroke: INK, 'stroke-opacity': 0.55, 'stroke-width': 1.6, 'stroke-linecap': 'round' }, hand);
+    el('path', { d: 'M -8 3 Q -10 12 -7 20', fill: 'none', stroke: '#fff3e0', 'stroke-width': 2, opacity: 0.35, 'stroke-linecap': 'round' }, hand);
     if (sweater) this.sweaterParts.push(...drawSleeve(arm, fore, sweater));
     else el('path', { d: upperArm, fill: 'url(#shade)' }, arm);
     // The sleeve goes under the hand.
@@ -155,8 +173,10 @@ export class Guy {
 
   private drawOveralls(): void {
     const blue = AHTI_LOOK.pants;
-    el('path', { d: 'M -60 -290 H 60 L 80 -166 H -80 Z', fill: blue }, this.body);
-    el('rect', { x: -48, y: -300, width: 96, height: 70, rx: 6, fill: blue }, this.body);
+    const denim = painted(this.root, blue);
+    el('path', { d: 'M -60 -290 H 60 L 80 -166 H -80 Z', fill: denim, ...INKED }, this.body);
+    el('rect', { x: -48, y: -300, width: 96, height: 70, rx: 6, fill: denim, ...INKED }, this.body);
+    el('path', { d: 'M -44 -294 H 44 M -56 -284 L -74 -172 M 56 -284 L 74 -172', fill: 'none', stroke: '#d9c27a', 'stroke-width': 1.4, 'stroke-dasharray': '4 3', opacity: 0.7 }, this.body);
     el('path', { d: 'M -48 -296 L -60 -340 M 48 -296 L 60 -340', stroke: blue, 'stroke-width': 14 }, this.body);
     el('circle', { cx: -44, cy: -292, r: 5, fill: '#d9c27a' }, this.body);
     el('circle', { cx: 44, cy: -292, r: 5, fill: '#d9c27a' }, this.body);
@@ -170,21 +190,30 @@ export class Guy {
     const { skin, hair, hairStyle, beard } = this.look;
     set(this.head, { transform: 'translate(0 -398)' });
     for (const x of [-1, 1]) {
-      el('path', { d: `M ${x * 40} -10 Q ${x * 56} -14 ${x * 54} 4 Q ${x * 52} 20 ${x * 40} 18 Z`, fill: skin }, this.head);
-      el('path', { d: `M ${x * 44} -4 Q ${x * 51} -4 ${x * 49} 6`, fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.15 }, this.head);
+      el('path', { d: `M ${x * 40} -10 Q ${x * 56} -14 ${x * 54} 4 Q ${x * 52} 20 ${x * 40} 18 Z`, fill: this.skinPaint, ...INKED }, this.head);
+      el('path', { d: `M ${x * 44} -4 Q ${x * 51} -4 ${x * 49} 6`, fill: 'none', stroke: mix(skin, INK, 0.5), 'stroke-width': 2, 'stroke-linecap': 'round' }, this.head);
     }
-    el('path', { d: 'M 0 -52 C 30 -52 46 -32 46 -4 C 46 22 36 40 20 48 Q 0 56 -20 48 C -36 40 -46 22 -46 -4 C -46 -32 -30 -52 0 -52 Z', fill: skin }, this.head);
-    el('path', { d: 'M 32 -40 C 44 -26 48 -4 42 18 C 36 36 24 46 10 50 Q 30 52 40 30 C 50 8 46 -22 32 -40 Z', fill: '#000', opacity: 0.07 }, this.head);
-    el('ellipse', { cx: -27, cy: 14, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.3 }, this.head);
-    el('ellipse', { cx: 27, cy: 14, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.3 }, this.head);
-    el('path', { d: 'M -1 -2 Q -8 9 -3 12 Q 2 14 6 10', fill: 'none', stroke: '#000', 'stroke-width': 2.5, opacity: 0.22, 'stroke-linecap': 'round' }, this.head);
+    const headPath = 'M 0 -52 C 30 -52 46 -32 46 -4 C 46 22 36 40 20 48 Q 0 56 -20 48 C -36 40 -46 22 -46 -4 C -46 -32 -30 -52 0 -52 Z';
+    el('path', { d: headPath, fill: this.skinPaint }, this.head);
+    // Firelight on the cheek that faces the hearth.
+    el('path', { d: 'M 32 -40 C 44 -26 48 -4 42 18 C 36 36 24 46 10 50 Q 30 52 40 30 C 50 8 46 -22 32 -40 Z', fill: '#ffb35c', opacity: 0.22 }, this.head);
+    const blush = el('radialGradient', { id: `blush-${Guy.count}` }, this.root);
+    el('stop', { offset: 0, 'stop-color': '#ff5f5f', 'stop-opacity': 0.42 }, blush);
+    el('stop', { offset: 1, 'stop-color': '#ff5f5f', 'stop-opacity': 0 }, blush);
+    el('ellipse', { cx: -27, cy: 14, rx: 13, ry: 8, fill: `url(#blush-${Guy.count})` }, this.head);
+    el('ellipse', { cx: 27, cy: 14, rx: 13, ry: 8, fill: `url(#blush-${Guy.count})` }, this.head);
+    el('path', { d: 'M -1 -2 Q -8 9 -3 12 Q 2 14 6 10', fill: 'none', stroke: mix(skin, INK, 0.55), 'stroke-width': 2.5, 'stroke-linecap': 'round' }, this.head);
+    el('circle', { cx: -4, cy: 4, r: 2.2, fill: '#fff6ea', opacity: 0.55 }, this.head);
+    el('path', { d: headPath, fill: 'none', ...INKED }, this.head);
     if (beard) {
-      el('path', { d: 'M -44 6 Q -40 62 0 64 Q 40 62 44 6 Q 30 30 0 32 Q -30 30 -44 6 Z', fill: hair }, this.head);
+      el('path', { d: 'M -44 6 Q -40 62 0 64 Q 40 62 44 6 Q 30 30 0 32 Q -30 30 -44 6 Z', fill: this.hairPaint, ...INKED }, this.head);
+      el('path', { d: 'M -30 34 Q -24 48 -16 52 M -12 40 Q -8 52 -2 56 M 10 42 Q 14 52 20 52 M 28 34 Q 30 42 34 46', fill: 'none', stroke: mix(hair, INK, 0.45), 'stroke-width': 1.8, 'stroke-linecap': 'round' }, this.head);
     }
     if (janitor) {
-      el('path', { d: 'M -22 22 Q 0 12 22 22 Q 12 28 0 24 Q -12 28 -22 22 Z', fill: hair }, this.head);
-      el('path', { d: 'M -48 -16 Q -46 -62 0 -62 Q 46 -62 48 -16 Z', fill: '#24395a' }, this.head);
-      el('path', { d: 'M -48 -18 Q 10 -26 76 -10 Q 30 -2 -48 -12 Z', fill: '#1b2b44' }, this.head);
+      el('path', { d: 'M -22 22 Q 0 12 22 22 Q 12 28 0 24 Q -12 28 -22 22 Z', fill: this.hairPaint, ...INKED, 'stroke-width': 2 }, this.head);
+      el('path', { d: 'M -48 -16 Q -46 -62 0 -62 Q 46 -62 48 -16 Z', fill: painted(this.root, '#24395a'), ...INKED }, this.head);
+      el('path', { d: 'M -48 -18 Q 10 -26 76 -10 Q 30 -2 -48 -12 Z', fill: '#1b2b44', ...INKED }, this.head);
+      el('path', { d: 'M -30 -50 Q -6 -58 18 -52', fill: 'none', stroke: '#fff', 'stroke-width': 2, opacity: 0.2, 'stroke-linecap': 'round' }, this.head);
       return;
     }
     const hairPaths: Record<Look['hairStyle'], string> = {
@@ -195,16 +224,25 @@ export class Guy {
       spiky: 'M -46 -6 L -50 -40 L -30 -38 L -24 -66 L -6 -44 L 8 -70 L 18 -44 L 40 -60 L 38 -34 L 52 -30 L 46 -6 Q 30 -32 0 -34 Q -30 -32 -46 -6 Z',
       swoop: 'M -46 -4 Q -54 -58 6 -58 Q 58 -56 48 -10 Q 44 -30 20 -34 Q -10 -18 -46 -4 Z',
     };
-    el('path', { d: hairPaths[hairStyle], fill: hair }, this.head);
+    el('path', { d: hairPaths[hairStyle], fill: this.hairPaint, ...INKED }, this.head);
+    if (hairStyle !== 'bald') {
+      // Combed strands and the sheen of the lamps on top.
+      el('path', { d: 'M -30 -30 Q -20 -44 -2 -46 M -16 -24 Q -4 -38 14 -40 M 6 -30 Q 22 -40 34 -34', fill: 'none', stroke: mix(hair, INK, 0.5), 'stroke-width': 1.8, 'stroke-linecap': 'round', opacity: 0.8 }, this.head);
+      el('path', { d: 'M -28 -42 Q -10 -52 10 -50', fill: 'none', stroke: mix(hair, '#fff3dc', 0.6), 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.55 }, this.head);
+    } else {
+      el('ellipse', { cx: -14, cy: -38, rx: 12, ry: 6, transform: 'rotate(-18 -14 -38)', fill: '#fff6ea', opacity: 0.35 }, this.head);
+    }
   }
 
   setFace(face: Face): void {
     this.face.replaceChildren();
-    const ink = '#2a1a12';
+    const ink = INK;
     const f = this.face;
     const eyes = (r: number, y = -4): void => {
-      el('circle', { cx: -17, cy: y, r, fill: ink }, f);
-      el('circle', { cx: 17, cy: y, r, fill: ink }, f);
+      for (const x of [-17, 17]) {
+        el('ellipse', { cx: x, cy: y, rx: r * 0.9, ry: r * 1.15, fill: ink }, f);
+        el('circle', { cx: x - r * 0.3, cy: y - r * 0.45, r: Math.max(1.1, r * 0.34), fill: '#fffdf6' }, f);
+      }
     };
     const brows = (d: string): void => {
       el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 4, 'stroke-linecap': 'round' }, f);
@@ -216,7 +254,7 @@ export class Guy {
       case 'smile':
         eyes(4.5);
         brows('M -26 -18 Q -17 -24 -8 -19 M 8 -19 Q 17 -24 26 -18');
-        mouth('M -17 16 Q 0 32 17 16');
+        mouth('M -17 16 Q 0 32 17 16 Q 0 22 -17 16 Z', '#7a2a24');
         break;
       case 'smug':
         eyes(4.5);

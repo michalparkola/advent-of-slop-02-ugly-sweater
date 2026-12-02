@@ -57,9 +57,34 @@ export interface Clock {
 const defsFor = (svg: SVGSVGElement): { defs: SVGDefsElement; frost: SVGFEColorMatrixElement } => {
   const defs = el('defs', {}, svg);
 
-  const knit = el('pattern', { id: 'knit', width: 8, height: 8, patternUnits: 'userSpaceOnUse' }, defs);
-  el('path', { d: 'M 0 1 L 4 6.5 L 8 1', fill: 'none', stroke: '#000', 'stroke-opacity': 0.22, 'stroke-width': 1.4 }, knit);
-  el('path', { d: 'M 1 3 L 4 7', fill: 'none', stroke: '#fff', 'stroke-opacity': 0.1, 'stroke-width': 1 }, knit);
+  // Stockinette: columns of little V stitches, each with a lit upper edge and a shadowed lower one.
+  const knit = el('pattern', { id: 'knit', width: 6, height: 5, patternUnits: 'userSpaceOnUse' }, defs);
+  el('path', { d: 'M 0.4 0.2 Q 1.2 3.6 3 4.8 M 5.6 0.2 Q 4.8 3.6 3 4.8', fill: 'none', stroke: '#000', 'stroke-opacity': 0.28, 'stroke-width': 1.1, 'stroke-linecap': 'round' }, knit);
+  el('path', { d: 'M 1.1 0.6 Q 1.7 2.6 2.7 3.6 M 4.9 0.6 Q 4.3 2.6 3.3 3.6', fill: 'none', stroke: '#fff', 'stroke-opacity': 0.16, 'stroke-width': 0.8, 'stroke-linecap': 'round' }, knit);
+
+  // One knitted stitch in a cell of side 1, centred on 0 0: two leaning loops that make a V.
+  // It takes its colour from the <use> that stamps it.
+  const stitch = el('g', { id: 'stitch' }, defs);
+  for (const side of [-1, 1]) {
+    el('ellipse', { cx: side * 0.23, cy: 0.02, rx: 0.25, ry: 0.5, transform: `rotate(${-side * 28} ${side * 0.23} 0.02)`, stroke: '#000', 'stroke-opacity': 0.32, 'stroke-width': 0.09 }, stitch);
+    el('ellipse', { cx: side * 0.27, cy: -0.12, rx: 0.09, ry: 0.22, transform: `rotate(${-side * 28} ${side * 0.27} -0.12)`, fill: '#fff', opacity: 0.28 }, stitch);
+  }
+
+  const floorShadow = el('radialGradient', { id: 'floor-shadow' }, defs);
+  el('stop', { offset: 0, 'stop-color': '#120804', 'stop-opacity': 0.55 }, floorShadow);
+  el('stop', { offset: 0.6, 'stop-color': '#120804', 'stop-opacity': 0.3 }, floorShadow);
+  el('stop', { offset: 1, 'stop-color': '#120804', 'stop-opacity': 0 }, floorShadow);
+
+  // Firelight on the side that faces the hearth, and the cool shadow of the room on the other.
+  const firelit = el('linearGradient', { id: 'firelit', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+  for (const [offset, colour, opacity] of [
+    [0, '#1a1030', 0.26],
+    [0.3, '#1a1030', 0],
+    [0.74, '#ffb35c', 0],
+    [1, '#ff9a3c', 0.3],
+  ] as const) {
+    el('stop', { offset, 'stop-color': colour, 'stop-opacity': opacity }, firelit);
+  }
 
   const scan = el('pattern', { id: 'scan', width: 4, height: 6, patternUnits: 'userSpaceOnUse' }, defs);
   el('rect', { width: 4, height: 6, fill: '#3d6bd6', opacity: 0.35 }, scan);
