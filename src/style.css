@@ -1,0 +1,130 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #0d0805;
+  color: #f4ead2;
+  overflow: hidden;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#app svg {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: block;
+}
+
+.bubble text {
+  font-family: 'Patrick Hand', 'Comic Sans MS', cursive;
+}
+
+.bubble.shout text {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.letter {
+  cursor: pointer;
+  outline: none;
+  transition: filter 0.2s;
+}
+
+.letter:hover,
+.letter:focus-visible {
+  filter: drop-shadow(0 0 6px #ffe9a8) drop-shadow(0 0 14px #ffcf5a);
+}
+
+.bump {
+  animation: bump 0.35s ease-out;
+}
+
+@keyframes bump {
+  20% {
+    transform: translate(-6px, 4px);
+  }
+  45% {
+    transform: translate(5px, -3px);
+  }
+  70% {
+    transform: translate(-2px, 2px);
+  }
+}
+
+dialog#letter {
+  width: min(600px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #3a2414;
+}
+
+dialog#letter::backdrop {
+  background: rgb(10 5 2 / 0.72);
+}
+
+.paper {
+  padding: 32px 36px 24px;
+  background:
+    radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.45), transparent 60%),
+    radial-gradient(ellipse at 90% 100%, rgb(120 80 30 / 0.25), transparent 55%),
+    #efe1bf;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.6), inset 0 0 40px rgb(120 80 30 / 0.35);
+  font-family: 'IM Fell English', Georgia, serif;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.paper h2 {
+  margin: 0 0 0.2em;
+  font-weight: 400;
+  font-style: italic;
+  font-size: 1.6rem;
+  text-align: center;
+}
+
+.paper .credit {
+  margin: 0 0 1.4em;
+  text-align: center;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.paper p {
+  margin: 0 0 1.2em;
+}
+
+.paper .indent {
+  padding-left: 1.6em;
+  display: inline-block;
+}
+
+.paper form {
+  text-align: center;
+}
+
+.paper button {
+  font: inherit;
+  padding: 6px 22px;
+  border: 1px solid #8f1620;
+  border-radius: 999px;
+  background: #8f1620;
+  color: #f4ead2;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .paper {
+    padding: 22px 18px 18px;
+    font-size: 0.92rem;
+  }
+}

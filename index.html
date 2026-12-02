@@ -3,14 +3,26 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Don't Wear the Sweater</title>
+    <meta
+      name="description"
+      content="A Christmas living room where every ugly holiday sweater comes alive and scares its wearer out of the door. Then the clock on the mantelpiece rewinds, and the next guest walks in."
+    />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Don't Wear the Sweater" />
+    <meta
+      property="og:description"
+      content="Ugly holiday sweaters come alive and chase their wearers out of a Christmas living room. Read the letter on the mantelpiece."
+    />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Patrick+Hand&display=swap"
+    />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
@@ -18,5 +30,38 @@
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="2" name="Ugly sweater"></advent-badge>
     <main id="app"></main>
+    <dialog id="letter" aria-labelledby="letter-title">
+      <div class="paper">
+        <h2 id="letter-title">The Raven</h2>
+        <p class="credit">as amended by the house, with apologies to E. A. Poe</p>
+        <p>
+          Once upon a midnight dreary, while I pondered, weak and weary,<br />
+          Over many a quaint and curious sweater knitted long before—<br />
+          While I nodded, nearly napping, suddenly there came a tapping,<br />
+          As of some one gently rapping, rapping at my parlour door.<br />
+          “’Tis some visitor,” I muttered, “in a jumper at my door—<br />
+          <span class="indent">Only wool and nothing more.”</span>
+        </p>
+        <p>
+          Ah, distinctly I remember it was in the bleak December,<br />
+          When the bells beside the Vistula had struck their twelve, no more;<br />
+          In the hour ere one comes chiming, came a guest of evil timing,<br />
+          Ravens knitted on his bosom, black as Night’s Plutonian shore—<br />
+          Every other guest that evening fled in terror through the door;<br />
+          <span class="indent">He alone went—nevermore.</span>
+        </p>
+        <p>
+          And the silken, sad, uncertain rustling of each crimson curtain<br />
+          Thrilled me—filled me with fantastic terrors never felt before;<br />
+          So that now, the hour returning, sit I watching, wondering, yearning<br />
+          For the first guest after midnight, Warsaw time, to cross my floor—<br />
+          Though the house will show that horror once to each, and then no more:<br />
+          <span class="indent">Once, and then nevermore.</span>
+        </p>
+        <form method="dialog">
+          <button>Put the letter back</button>
+        </form>
+      </div>
+    </dialog>
   </body>
 </html>
