@@ -4,28 +4,11 @@
 const site = 'https://advent-of-slop.quesma.com';
 
 const css = `
-  nav {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 2147483647;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 0.35em;
-    max-width: 100vw;
-    box-sizing: border-box;
-    padding: 0.35rem 0.7rem;
-    border-bottom-left-radius: 0.5rem;
-    background: #b8232f;
-    font: 700 0.8125rem/1.2 system-ui, sans-serif;
-  }
-  a {
-    color: #f6ecd6;
-    text-decoration: none;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
+  nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.3em .85em; font: .83rem/1.35 Georgia,serif; }
+  a { color:#e4cda9; text-decoration:none; }
+  a + a { border-left:1px solid #977b55; padding-left:.85em; }
+  a:hover, a:focus-visible { color:white; text-decoration:underline; }
+  @media(max-width:520px){ nav {font-size:.77rem} }
 `;
 
 const link = (href: string, text: string): HTMLAnchorElement => {
@@ -48,7 +31,7 @@ class AdventBadge extends HTMLElement {
     const style = document.createElement('style');
     style.textContent = css;
     const label = document.createElement('nav');
-    label.append(link(`${site}/`, 'Advent of AI Slop'), link(`${site}/day/${day}/`, `[Day ${day}] ${name}`));
+    label.append(link(`${site}/`, 'Advent of AI Slop'), link(`${site}/day/${day}/`, `Day ${day} · ${name}`));
     this.attachShadow({ mode: 'open' }).append(style, label);
   }
 }

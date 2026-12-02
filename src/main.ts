@@ -18,6 +18,12 @@ if (hasSeenRavens(document.cookie)) room.letterGone();
 const openLetter = (): void => {
   if (!dialog.open) dialog.showModal();
 };
+const letterButton = document.querySelector<HTMLButtonElement>('#read-letter')!;
+letterButton.addEventListener('click', openLetter);
+document.querySelector('#set-clock')?.addEventListener('click', () => {
+  room.clock.node.focus();
+  room.clock.node.dispatchEvent(new Event('click'));
+});
 room.letter.addEventListener('click', openLetter);
 room.letter.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === ' ') {

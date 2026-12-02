@@ -28,8 +28,26 @@
   </head>
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
-    <advent-badge day="2" name="Ugly sweater"></advent-badge>
-    <main id="app"></main>
+    <header class="masthead">
+      <span class="imprint"><span aria-hidden="true">✷</span> The Paper Theatre</span>
+      <advent-badge day="2" name="Ugly sweater"></advent-badge>
+    </header>
+    <main class="playbill">
+      <header class="title-block">
+        <p class="edition"><span aria-hidden="true">✦</span> A Christmas ghost story <span aria-hidden="true">✦</span></p>
+        <h1>Don’t Wear <em>the Sweater</em></h1>
+      </header>
+      <section class="theatre" aria-label="Interactive Christmas parlour">
+        <div class="frame"><div id="app"></div></div>
+        <div class="programme">
+          <p class="scene-name"><span aria-hidden="true">✧</span> The Christmas Parlour</p>
+          <div class="controls">
+            <button type="button" id="read-letter"><span aria-hidden="true">✉</span> Read the letter</button>
+            <button type="button" id="set-clock"><span aria-hidden="true">◷</span> Set the clock</button>
+          </div>
+        </div>
+      </section>
+    </main>
     <dialog id="letter" aria-labelledby="letter-title">
       <div class="paper">
         <h2 id="letter-title">The Raven</h2>
