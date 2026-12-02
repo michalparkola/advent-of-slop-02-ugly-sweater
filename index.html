@@ -3,17 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Don't Wear the Sweater</title>
+    <title>Totally Harmless Sweaters</title>
     <meta
       name="description"
       content="A Christmas living room where every ugly holiday sweater comes alive. Its wearer throws it on the fire and runs out of the door. Then the clock on the mantelpiece rewinds, and the next guest walks in."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Don't Wear the Sweater" />
+    <meta property="og:title" content="Totally Harmless Sweaters" />
     <meta
       property="og:description"
       content="Ugly holiday sweaters come alive and chase their wearers out of a Christmas living room. Read the letter on the mantelpiece. Set the clock."
     />
+    <meta property="og:image:alt" content="Totally Harmless Sweaters. An embroidered red sweater stirs in the dark." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -27,26 +28,15 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
-    <header class="masthead">
-      <span class="imprint"><span aria-hidden="true">✷</span> The Paper Theatre</span>
-      <advent-badge day="2" name="Ugly sweater"></advent-badge>
-    </header>
-    <main class="playbill">
-      <header class="title-block">
-        <p class="edition"><span aria-hidden="true">✦</span> A Christmas ghost story <span aria-hidden="true">✦</span></p>
-        <h1>Don’t Wear <em>the Sweater</em></h1>
-      </header>
-      <section class="theatre" aria-label="Interactive Christmas parlour">
-        <div class="frame"><div id="app"></div></div>
-        <div class="programme">
-          <p class="scene-name"><span aria-hidden="true">✧</span> The Christmas Parlour</p>
-          <div class="controls">
-            <button type="button" id="read-letter"><span aria-hidden="true">✉</span> Read the letter</button>
-            <button type="button" id="set-clock"><span aria-hidden="true">◷</span> Set the clock</button>
-          </div>
+    <main>
+      <section id="cover" aria-labelledby="title">
+        <advent-badge day="2" name="Ugly sweater"></advent-badge>
+        <div class="cover-type">
+          <h1 id="title"><span>Totally</span> Harmless <em>Sweaters</em></h1>
+          <button type="button" id="enter">Enter the parlour</button>
         </div>
       </section>
+      <div id="app" hidden tabindex="-1" aria-label="Christmas parlour"></div>
     </main>
     <dialog id="letter" aria-labelledby="letter-title">
       <div class="paper">

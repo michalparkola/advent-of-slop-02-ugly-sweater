@@ -8,6 +8,9 @@ import parlourArt from './art/parlour.webp';
 import hearthArt from './art/hearth.webp';
 import doorArt from './art/door.webp';
 import firArt from './art/fir.webp';
+import letterArt from './art/letter.webp';
+import fireArt from './art/fire.webp';
+import parcelArt from './art/parcels.webp';
 import clockArt from './art/clock.webp';
 
 const scenery = (parent: Element, href: string, x: number, y: number, width: number, height: number) =>
@@ -143,28 +146,22 @@ const drawDoor = (root: SVGGElement): SVGGElement => {
 const drawFireplace = (root: SVGGElement, fire: { level: number }): void => {
   scenery(root, hearthArt, 607, 395, 506, 333);
   const glow = el('ellipse', { cx: 860, cy: 660, rx: 120, ry: 70, fill: '#ff7a1a', opacity: 0.35, filter: 'url(#glow)' }, root);
-  const flames = [
-    { x: 800, h: 90, w: 32 },
-    { x: 860, h: 130, w: 44 },
-    { x: 918, h: 100, w: 34 },
-    { x: 830, h: 70, w: 24 },
-    { x: 892, h: 76, w: 26 },
-  ].map((f, i) => ({
-    ...f,
-    i,
-    node: el('path', { d: `M ${-f.w} 0 Q ${-f.w} ${-f.h * 0.5} 0 ${-f.h} Q ${f.w} ${-f.h * 0.5} ${f.w} 0 Z`, fill: 'url(#flame)' }, root),
+  const firebed = g(root, { transform: 'translate(860 689)' });
+  const illustration = scenery(firebed, fireArt, -99, -134, 198, 134);
+  const cinders = Array.from({ length: 12 }, (_, i) => ({
+    spark: el('ellipse', { rx: 1.1 + (i % 3) * .3, ry: 2, fill: i % 2 ? '#fadb8d' : '#f29842' }, firebed),
+    x: rand(-64, 64), phase: rand(0, 1),
   }));
   onRealTick((_dt, t) => {
-    for (const f of flames) {
-      const k = (0.82 + 0.22 * Math.sin(t * 0.011 + f.i * 2.1) + 0.06 * Math.sin(t * 0.031 + f.i)) * fire.level;
-      const w = (1 + 0.06 * Math.sin(t * 0.017 + f.i)) * Math.min(1.3, 0.35 + 0.65 * fire.level);
-      set(f.node, { transform: `translate(${f.x} 682) scale(${w} ${k}) skewX(${Math.sin(t * 0.007 + f.i) * 6})` });
+    const flicker = 0.96 + 0.03 * Math.sin(t * .008) + 0.016 * Math.sin(t * .023);
+    set(illustration, { transform: `scale(1 ${flicker * fire.level}) skewX(${Math.sin(t * .005) * 1.4})` });
+    set(glow, { opacity: .31 * flicker * Math.min(1.6, fire.level) });
+    for (const { spark, x, phase } of cinders) {
+      const rise = (t / 2100 + phase) % 1;
+      set(spark, { cx: x + 7 * Math.sin(rise * 9 + phase), cy: -24 - 130 * rise,
+        opacity: Math.sin(rise * Math.PI) * Math.min(1, fire.level) });
     }
-    set(glow, { opacity: (0.3 + 0.08 * Math.sin(t * 0.013)) * Math.min(1.6, fire.level) });
   });
-  el('rect', { x: 780, y: 672, width: 160, height: 22, rx: 11, fill: '#5a3418', transform: 'rotate(-4 860 683)' }, root);
-  el('rect', { x: 790, y: 680, width: 150, height: 20, rx: 10, fill: '#4a2a14', transform: 'rotate(5 860 690)' }, root);
-  el('path', { d: 'M 770 700 V 660 M 800 700 V 650 M 920 700 V 650 M 950 700 V 660 M 764 690 H 956', stroke: '#111', 'stroke-width': 6 }, root);
 };
 
 const drawMantelThings = (root: SVGGElement, clock: Clock): void => {
@@ -185,28 +182,19 @@ const drawMantelThings = (root: SVGGElement, clock: Clock): void => {
   // Clock.
   const box = clock.node;
   root.append(box);
-  scenery(box, clockArt, 782, 214, 156, 184);
-  el('circle', { cx: 860, cy: 286, r: 52, fill: '#f5ecd4', stroke: '#c9a24a', 'stroke-width': 6 }, box);
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i * Math.PI) / 6;
-    const r1 = i % 3 === 0 ? 38 : 42;
-    el('line', { x1: 860 + Math.sin(a) * r1, y1: 286 - Math.cos(a) * r1, x2: 860 + Math.sin(a) * 47, y2: 286 - Math.cos(a) * 47, stroke: '#3a1f0d', 'stroke-width': i % 3 === 0 ? 4 : 2 }, box);
-  }
+  // Align the centre of the printed Roman dial with the pivot of the live hands.
+  scenery(box, clockArt, 787, 201, 146, 197);
   // A window in the dial shows the sun by day and the moon by night, so 00:30 is not 12:30.
   const aperture = g(box);
   const sky = el('path', { d: 'M 846 270 A 14 14 0 0 1 874 270 Z', fill: '#16233f', stroke: '#c9a24a', 'stroke-width': 1.5 }, aperture);
   const disc = g(aperture, { 'clip-path': 'url(#aperture)' });
   const sun = el('circle', { cx: 860, cy: 266, r: 5, fill: '#ffd23f' }, disc);
   const moon = el('path', { d: 'M 863 260 A 6 6 0 1 0 866 270 A 5 5 0 1 1 863 260 Z', fill: '#f4ead2' }, disc);
-  el('rect', { x: 838, y: 346, width: 44, height: 40, rx: 4, fill: '#1c0f06' }, box);
-  const pendulum = g(box);
-  el('line', { x1: 860, y1: 346, x2: 860, y2: 372, stroke: '#c9a24a', 'stroke-width': 2 }, pendulum);
-  el('circle', { cx: 860, cy: 376, r: 7, fill: '#d9a441' }, pendulum);
-  const hour = el('line', { x1: 860, y1: 292, x2: 860, y2: 258, stroke: '#2a1408', 'stroke-width': 7, 'stroke-linecap': 'round' }, box);
-  const minute = el('line', { x1: 860, y1: 294, x2: 860, y2: 244, stroke: '#2a1408', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, box);
-  const second = el('line', { x1: 860, y1: 298, x2: 860, y2: 242, stroke: '#b3202c', 'stroke-width': 1.8 }, box);
+  const hour = el('path', { d: 'M860 292 Q855 289 858 282 L857 276 Q854 273 860 261 Q866 273 863 276 L862 282 Q865 289 860 292Z', fill: '#332222', stroke: '#9b7335', 'stroke-width': .65 }, box);
+  const minute = el('path', { d: 'M860 293 L858 289 L859 273 Q856 270 860 251 Q864 270 861 273 L862 289Z', fill: '#25201f', stroke: '#aa8644', 'stroke-width': .55 }, box);
+  const second = el('line', { x1: 860, y1: 298, x2: 860, y2: 250, stroke: '#8b3132', 'stroke-width': 1.8 }, box);
   el('circle', { cx: 860, cy: 286, r: 5, fill: '#c9a24a' }, box);
-  onRealTick((_dt, t) => {
+  onRealTick(() => {
     const time = clock.time();
     const a = clockAngles(time);
     const night = isNight(time);
@@ -216,7 +204,6 @@ const drawMantelThings = (root: SVGGElement, clock: Clock): void => {
     set(hour, { transform: `rotate(${a.hour} 860 286)` });
     set(minute, { transform: `rotate(${a.minute} 860 286)` });
     set(second, { transform: `rotate(${a.second} 860 286)` });
-    set(pendulum, { transform: `rotate(${Math.sin(t * 0.00314) * 14} 860 346)` });
   });
 
   // An invisible pad so the whole clock is easy to click.
@@ -231,11 +218,8 @@ const drawLetter = (root: SVGGElement): SVGGElement => {
     tabindex: 0,
     'aria-label': 'A letter on the mantelpiece. Open it.',
   });
-  el('rect', { x: -44, y: -70, width: 88, height: 70, fill: 'transparent' }, letter);
-  el('rect', { x: -38, y: -56, width: 76, height: 54, rx: 3, fill: '#efe1bf', stroke: '#b89c66', 'stroke-width': 2, class: 'paper' }, letter);
-  el('path', { d: 'M -38 -56 L 0 -26 L 38 -56', fill: 'none', stroke: '#b89c66', 'stroke-width': 2 }, letter);
-  el('circle', { cx: 0, cy: -26, r: 8, fill: '#8f1620' }, letter);
-  el('path', { d: 'M -4 -28 L 0 -22 L 4 -28', fill: 'none', stroke: '#d65060', 'stroke-width': 1.6 }, letter);
+  el('rect', { x: -63, y: -82, width: 126, height: 102, fill: 'transparent' }, letter);
+  scenery(letter, letterArt, -40, -54, 80, 53);
   const glint = el('path', { d: 'M 30 -66 L 33 -58 L 41 -55 L 33 -52 L 30 -44 L 27 -52 L 19 -55 L 27 -58 Z', fill: '#fff6c8', opacity: 0 }, letter);
   onRealTick((_dt, t) => set(glint, { opacity: Math.max(0, Math.sin(t * 0.0016)) ** 8 }));
   return letter;
@@ -260,16 +244,7 @@ const drawTree = (root: SVGGElement, frenzy: { value: number }): SVGGElement => 
       set(light, { opacity: lerp(slow, blink, fast) });
     });
   });
-  // Presents.
-  const present = (x: number, y: number, w: number, h: number, box: string, ribbon: string): void => {
-    el('rect', { x, y, width: w, height: h, fill: box }, tree);
-    el('rect', { x: x + w / 2 - 6, y, width: 12, height: h, fill: ribbon }, tree);
-    el('rect', { x, y: y + h / 2 - 5, width: w, height: 10, fill: ribbon }, tree);
-    el('path', { d: `M ${x + w / 2} ${y} q -22 -22 -24 -4 q 4 8 24 4 q 22 -22 24 -4 q -4 8 -24 4`, fill: ribbon }, tree);
-  };
-  present(1226, 700, 84, 64, '#b3202c', '#e8c04a');
-  present(1452, 688, 92, 80, '#2c5aa8', '#f4ead2');
-  present(1330, 730, 62, 46, '#2f8a3b', '#d22630');
+  scenery(tree, parcelArt, 1214, 669, 333, 115);
   return tree;
 };
 

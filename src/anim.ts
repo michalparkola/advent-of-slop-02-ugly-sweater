@@ -10,7 +10,10 @@ const frame = (stamp: number): void => {
   lastFrame = stamp;
   requestAnimationFrame(frame);
 };
-requestAnimationFrame(frame);
+
+export const startAnimation = (): void => {
+  requestAnimationFrame(frame);
+};
 
 /** Plays everything faster or slower. Used by the development switches. */
 export const setSpeed = (value: number): void => {

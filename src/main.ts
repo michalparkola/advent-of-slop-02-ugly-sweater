@@ -1,5 +1,5 @@
 import './style.css';
-import { setSpeed, wait } from './anim';
+import { setSpeed, startAnimation, wait } from './anim';
 import { clockZoom } from './clockzoom';
 import { ScenePicker, hasSeenRavens, isRavensHourOnClock, ravensCookie, shouldPlayRavens } from './logic';
 import { buildRoom } from './room';
@@ -18,12 +18,6 @@ if (hasSeenRavens(document.cookie)) room.letterGone();
 const openLetter = (): void => {
   if (!dialog.open) dialog.showModal();
 };
-const letterButton = document.querySelector<HTMLButtonElement>('#read-letter')!;
-letterButton.addEventListener('click', openLetter);
-document.querySelector('#set-clock')?.addEventListener('click', () => {
-  room.clock.node.focus();
-  room.clock.node.dispatchEvent(new Event('click'));
-});
 room.letter.addEventListener('click', openLetter);
 room.letter.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === ' ') {
@@ -97,4 +91,10 @@ const show = async (): Promise<void> => {
   }
 };
 
-void show();
+document.querySelector<HTMLButtonElement>('#enter')!.addEventListener('click', () => {
+  document.querySelector<HTMLElement>('#cover')!.hidden = true;
+  app.hidden = false;
+  app.focus({ preventScroll: true });
+  startAnimation();
+  void show();
+}, { once: true });
