@@ -4,12 +4,17 @@ import { AHTI_LOOK, Guy, randomLook } from './guy';
 import { DOOR, type Room } from './room';
 import {
   FIRE,
+  GILT,
+  INK,
+  PAPER,
   type Point,
   type Stage,
   STAND,
   blob,
   burnLetter,
   burnToAsh,
+  burst,
+  cloud,
   douse,
   enter,
   flame,
@@ -17,6 +22,7 @@ import {
   raceClock,
   rip,
   runOut,
+  sparks,
   tick,
 } from './stage';
 import { el, g, set } from './svg';
@@ -70,7 +76,8 @@ const tree: Scene = async (stage) => {
       ['M -12 -280 C -60 -310 -80 -350 -120 -360', 6],
       ['M -20 -220 C -70 -220 -110 -200 -140 -170', 6],
     ] as const) {
-      twigs.push(el('path', { d, fill: 'none', stroke: '#5a3418', 'stroke-width': w, 'stroke-linecap': 'round' }, guy.torso));
+      twigs.push(el('path', { d, fill: 'none', stroke: INK, 'stroke-width': w + 4.5, 'stroke-linecap': 'round' }, guy.torso));
+      twigs.push(el('path', { d, fill: 'none', stroke: '#7a4a24', 'stroke-width': w, 'stroke-linecap': 'round' }, guy.torso));
     }
   }
   const twigLengths = twigs.map((t) => t.getTotalLength());
@@ -81,27 +88,37 @@ const tree: Scene = async (stage) => {
   const reach = room.treeReach;
   const d = `M ${chest.x} ${chest.y} C ${chest.x + 140} ${chest.y - 200} ${chest.x + 330} ${chest.y + 160} ${chest.x + 520} ${chest.y - 10} S ${reach.x - 150} ${reach.y - 140} ${reach.x} ${reach.y}`;
   const branch = g(stage.front);
-  const wood = el('path', { d, fill: 'none', stroke: '#5a3418', 'stroke-width': 14, 'stroke-linecap': 'round' }, branch);
-  const grain = el('path', { d, fill: 'none', stroke: '#7a4a24', 'stroke-width': 4, 'stroke-linecap': 'round' }, branch);
+  const edge = el('path', { d, fill: 'none', stroke: INK, 'stroke-width': 20, 'stroke-linecap': 'round' }, branch);
+  const wood = el('path', { d, fill: 'none', stroke: '#6b4423', 'stroke-width': 14, 'stroke-linecap': 'round' }, branch);
+  const grain = el('path', { d, fill: 'none', stroke: '#b07a3e', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '1 1' }, branch);
   const length = wood.getTotalLength();
   const needles: { node: SVGGElement; at: number }[] = [];
   for (let at = 30; at < length; at += 34) {
     const p = wood.getPointAtLength(at);
     const node = g(branch, { transform: `translate(${p.x} ${p.y})`, opacity: 0 });
     const side = needles.length % 2 === 0 ? -1 : 1;
+    let sprig = '';
     for (let n = 0; n < 5; n += 1) {
       const a = side * (30 + n * 25) * (Math.PI / 180);
-      el('line', { x1: 0, y1: 0, x2: Math.sin(a) * 22, y2: -Math.cos(a) * 22 * side, stroke: '#2f7a3b', 'stroke-width': 4, 'stroke-linecap': 'round' }, node);
+      sprig += `M 0 0 L ${Math.sin(a) * 22} ${-Math.cos(a) * 22 * side} `;
     }
-    if (needles.length % 4 === 3) el('circle', { cx: 0, cy: side * 16, r: 7, fill: '#d22630' }, node);
+    el('path', { d: sprig, fill: 'none', stroke: INK, 'stroke-width': 7.5, 'stroke-linecap': 'round' }, node);
+    el('path', { d: sprig, fill: 'none', stroke: needles.length % 2 ? '#2f7a3b' : '#3f9a4a', 'stroke-width': 4, 'stroke-linecap': 'round' }, node);
+    if (needles.length % 4 === 3) {
+      el('circle', { cx: 0, cy: side * 16, r: 7, fill: '#d22630', stroke: INK, 'stroke-width': 2 }, node);
+      el('circle', { cx: -2, cy: side * 16 - 2, r: 1.8, fill: PAPER }, node);
+    }
     needles.push({ node, at });
   }
   // Shows the part of the branch from `from` to `to`, measured along it.
   const show = (from: number, to: number): void => {
-    for (const path of [wood, grain]) set(path, { 'stroke-dasharray': `${length} ${length}`, 'stroke-dashoffset': from > 0 ? -from : length - to });
+    for (const path of [edge, wood, grain]) set(path, { 'stroke-dasharray': `${length} ${length}`, 'stroke-dashoffset': from > 0 ? -from : length - to });
     for (const n of needles) set(n.node, { opacity: n.at >= from && n.at <= to ? 1 : 0 });
   };
   show(0, 0);
+  // Gilt gleams crackle at the tip of the branch as it grows, and travel with the sweater as it is pulled in.
+  let tip: Point | undefined;
+  const crackle = sparks(stage, () => tip, 0, 'glint', [GILT, '#fff3cf', '#7ccf7a']);
 
   void raceClock(stage, 3, 6000);
   const treeBase = { x: 1390, y: 744 };
@@ -118,7 +135,15 @@ const tree: Scene = async (stage) => {
   wiggle = 3;
   guy.shake = 3;
   void tween(1200, (k) => twigs.forEach((t, i) => set(t, { 'stroke-dashoffset': (twigLengths[i] ?? 0) * (1 - k) })), ease.out);
-  const growing = tween(2600, (k) => show(0, length * k), ease.inOut);
+  crackle.rate = 32;
+  const growing = tween(
+    2600,
+    (k) => {
+      show(0, length * k);
+      tip = wood.getPointAtLength(length * k);
+    },
+    ease.inOut,
+  );
   void tween(2600, (k) => {
     room.treeFrenzy.value = k;
     lean.value = k;
@@ -137,11 +162,13 @@ const tree: Scene = async (stage) => {
       const p = wood.getPointAtLength(length * k);
       flat.x = p.x;
       flat.y = p.y;
+      tip = p;
       set(flat.node, { transform: `translate(${p.x} ${p.y}) rotate(${-10 + 20 * k}) scale(${lerp(1, 0.45, k)})` });
     },
     ease.inOut,
   );
   await run;
+  crackle.rate = 0;
   await wait(900);
 };
 
@@ -158,6 +185,9 @@ interface Coil {
   len: number;
   front: SVGPathElement;
   back: SVGPathElement;
+  /** Ink outlines under the threads. */
+  inkFront: SVGPathElement;
+  inkBack: SVGPathElement;
 }
 
 const threads: Scene = async (stage) => {
@@ -182,11 +212,16 @@ const threads: Scene = async (stage) => {
     { y0: 0, dir: -1, rise: 0.32, amp: 52, freq: 0.04, phase: 1.5, max: 460, len: 0 },
     { y0: 0, dir: 1, rise: 0.2, amp: 112, freq: 0.03, phase: 3, max: 640, len: 0 },
     { y0: 0, dir: 1, rise: 0.4, amp: 70, freq: 0.05, phase: 4.4, max: 430, len: 0 },
-  ].map((c) => ({
-    ...(c as Omit<Coil, 'front' | 'back'>),
-    back: el('path', { fill: 'none', stroke: '#8f1620', 'stroke-width': 6, 'stroke-linecap': 'round' }, stage.back),
-    front: el('path', { fill: 'none', stroke: '#e0262f', 'stroke-width': 7, 'stroke-linecap': 'round' }, stage.front),
-  }));
+  ].map((c) => {
+    // Printed threads: an ink edge under a twisted red ply.
+    const inkBack = el('path', { fill: 'none', stroke: INK, 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, stage.back);
+    const back = el('path', { fill: 'none', stroke: '#8f1620', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-dasharray': '9 2.5' }, stage.back);
+    const inkFront = el('path', { fill: 'none', stroke: INK, 'stroke-width': 12, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, stage.front);
+    const front = el('path', { fill: 'none', stroke: '#e0262f', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-dasharray': '10 2.5' }, stage.front);
+    return { ...(c as Omit<Coil, 'front' | 'back' | 'inkFront' | 'inkBack'>), back, front, inkBack, inkFront };
+  });
+  // Gleams of loose yarn spin off the hem as it unravels.
+  const fray = sparks(stage, () => guy.world(rand(-95, 95), hem), 0, 'glint', ['#ff6a5a', GILT, '#fff3cf']);
   let snapped = false;
   tick(stage, (_dt, t) => {
     if (snapped) return;
@@ -206,11 +241,14 @@ const threads: Scene = async (stage) => {
       }
       set(c.front, { d: fd || 'M 0 0' });
       set(c.back, { d: bd || 'M 0 0' });
+      set(c.inkFront, { d: fd || 'M 0 0' });
+      set(c.inkBack, { d: bd || 'M 0 0' });
     }
   });
 
   void raceClock(stage, 3, 6000);
   guy.shake = 2;
+  fray.rate = 24;
   await tween(
     3000,
     (k) => {
@@ -228,10 +266,20 @@ const threads: Scene = async (stage) => {
 
   // He tears free: the threads snap and fall.
   snapped = true;
+  fray.rate = 0;
+  burst(stage, guy.world(0, -200), 0.9, '#f6c9c2');
   for (const c of coils) {
     const fall = (c.front.getAttribute('d') ?? '') !== '';
-    if (fall) void tween(600, (k) => set(c.front, { transform: `translate(0 ${80 * k})`, opacity: 1 - k }), ease.in);
+    if (fall)
+      void tween(
+        600,
+        (k) => {
+          for (const node of [c.front, c.inkFront]) set(node, { transform: `translate(0 ${80 * k})`, opacity: 1 - k });
+        },
+        ease.in,
+      );
     set(c.back, { opacity: 0 });
+    set(c.inkBack, { opacity: 0 });
   }
   // He throws it in the fire. Two threads try to crawl out after him, and burn.
   const flat = await rip(stage, guy, FIRE, IN_FIRE);
@@ -239,6 +287,7 @@ const threads: Scene = async (stage) => {
   const crawlers = [0, 1].map((i) => ({
     i,
     len: 0,
+    ink: el('path', { fill: 'none', stroke: INK, 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, stage.front),
     node: el('path', { fill: 'none', stroke: '#e0262f', 'stroke-width': 4, 'stroke-linecap': 'round' }, stage.front),
   }));
   tick(stage, (_dt, t) => {
@@ -249,6 +298,7 @@ const threads: Scene = async (stage) => {
         d += ` L ${flat.x - 30 - s} ${y0 - s * (0.5 - c.i * 0.35) + Math.sin(s * 0.1 - t * 0.014 + c.i * 2) * 7}`;
       }
       set(c.node, { d });
+      set(c.ink, { d });
     }
   });
   await tween(900, (k) => crawlers.forEach((c) => (c.len = 110 * k)), ease.out);
@@ -283,7 +333,9 @@ const candles: Scene = async (stage) => {
     { x: -60, y: -300 }, { x: 55, y: -310 }, { x: -40, y: -200 }, { x: 50, y: -190 }, { x: 0, y: -180 }, { x: -70, y: -250 }, { x: 70, y: -250 },
   ];
   const extra = guy.torso ? spread.map((p) => flame(stage, guy.torso as SVGGElement, p.x, p.y, 0)) : [];
-  const stopSmoke = puffs(stage, () => guy.world(0, -350), 5);
+  const stopSmoke = puffs(stage, () => guy.world(0, -350), 5, '#9a948a');
+  // Sparks leap off the burning wool.
+  const leaping = sparks(stage, () => guy.world(rand(-80, 80), rand(-350, -170)), 0, 'ember');
   fan();
   guy.setFace('scream');
   guy.shake = 3;
@@ -291,8 +343,10 @@ const candles: Scene = async (stage) => {
   await tween(1600, (k) => {
     flames.forEach((f) => (f.size = 0.6 + 0.6 * k));
     extra.forEach((f, i) => (f.size = Math.max(0, Math.min(1, k * 2 - i * 0.2)) * 0.9));
+    leaping.rate = 40 * k;
   });
   await wait(1200);
+  leaping.rate = 0;
   stopSmoke();
 
   // Into the fireplace with it, where fire belongs.
@@ -325,7 +379,7 @@ const snowman: Scene = async (stage) => {
   await wait(1800);
 
   // A blizzard pours out of the chest.
-  const flakes: { node: SVGElement; x: number; y: number; vx: number; vy: number; age: number; spin: number }[] = [];
+  const flakes: { node: SVGElement; x: number; y: number; vx: number; vy: number; age: number; spin: number; size: number }[] = [];
   let source: (() => Point) | undefined = () => guy.world(0, MOTIF_Y);
   let rate = 0;
   let acc = 0;
@@ -337,17 +391,18 @@ const snowman: Scene = async (stage) => {
       if (!p) break;
       const a = rand(-Math.PI, 0);
       const v = rand(0.25, 0.7);
+      // Engraved ice crystals, some open, some cut as solid hexagons.
+      const size = rand(0.7, 1.5);
       flakes.push({
-        node: el('text', { 'font-size': rand(14, 30), fill: '#fff', 'text-anchor': 'middle' }, stage.front),
+        node: el('use', { href: Math.random() < 0.6 ? '#pt-flake-a' : '#pt-flake-b' }, stage.front),
         x: p.x,
         y: p.y,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v * 0.7,
         age: 0,
         spin: rand(-0.3, 0.3),
+        size,
       });
-      const last = flakes.at(-1);
-      if (last) last.node.textContent = '❄';
     }
     for (const f of [...flakes]) {
       f.age += dt;
@@ -355,7 +410,7 @@ const snowman: Scene = async (stage) => {
       f.vx += Math.sin(t * 0.004 + f.spin * 10) * 0.002 * dt;
       f.x += f.vx * dt;
       f.y += f.vy * dt;
-      set(f.node, { x: f.x, y: f.y, opacity: Math.max(0, 1 - f.age / 2400), transform: `rotate(${f.age * f.spin} ${f.x} ${f.y})` });
+      set(f.node, { opacity: Math.max(0, 1 - f.age / 2400), transform: `translate(${f.x} ${f.y}) rotate(${f.age * f.spin}) scale(${f.size})` });
       if (f.age > 2400 || f.y > 900) {
         f.node.remove();
         flakes.splice(flakes.indexOf(f), 1);
@@ -368,19 +423,44 @@ const snowman: Scene = async (stage) => {
   });
 
   // Snow piles up around his feet.
-  const pile = el('path', { d: blob(1, 24, 0.12), fill: '#f4f8ff', stroke: '#cfe0f2', 'stroke-width': 0.03 }, stage.front);
+  const pile = g(stage.front);
+  el('path', { d: cloud(11), fill: '#f6f9ff', stroke: '#1d2a44', 'stroke-width': 2.6, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, pile);
+  el('path', { d: 'M -0.62 0.42 l 0.12 -0.2 M -0.4 0.5 l 0.14 -0.26 M -0.14 0.52 l 0.14 -0.26 M 0.12 0.5 l 0.14 -0.26 M 0.38 0.42 l 0.12 -0.2 M -0.3 -0.38 q 0.15 -0.12 0.3 0 M 0.1 -0.42 q 0.15 -0.12 0.3 0', fill: 'none', stroke: '#6f8fb8', 'stroke-width': 1.3, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, pile);
   let pileSize = 0;
-  tick(stage, () => set(pile, { transform: `translate(${STAND.x} ${STAND.y + 6}) scale(${pileSize * 130} ${pileSize * 34})` }));
+  tick(stage, () =>
+    set(pile, {
+      visibility: pileSize > 0.01 ? 'visible' : 'hidden',
+      transform: `translate(${STAND.x} ${STAND.y + 6}) scale(${pileSize * 130} ${pileSize * 34})`,
+    }),
+  );
   stage.undo.push((k) => (pileSize = Math.min(pileSize, 1 - k)));
 
   guy.filter('frost');
   let frozen = 0;
+  // Frost grows over the sweater as crystals, and cold gleams drift off him.
+  const rime = guy.torso
+    ? ([[-60, -300, 1.4], [58, -310, 1.2], [-70, -220, 1.1], [64, -226, 1.5], [0, -330, 1.0], [-30, -180, 1.2], [36, -176, 1.0]] as const).map(([x, y, size], i) => ({
+        node: el('use', { href: i % 2 ? '#pt-flake-b' : '#pt-flake-a', transform: 'scale(0)' }, guy.torso as SVGGElement),
+        x,
+        y,
+        size,
+        i,
+      }))
+    : [];
+  tick(stage, () => {
+    for (const r of rime) {
+      const k = Math.max(0, Math.min(1, frozen * 1.6 - r.i * 0.12));
+      set(r.node, { transform: `translate(${r.x} ${r.y}) rotate(${r.i * 17}) scale(${r.size * k})`, opacity: k > 0.01 ? 1 : 0 });
+    }
+  });
+  const chill = sparks(stage, () => guy.world(rand(-90, 90), rand(-380, -120)), 0, 'glint', ['#ffffff', '#cfe4ff', '#9fc4ee']);
   void raceClock(stage, 3, 6000);
   guy.setFace('scream');
   guy.shake = 4;
   wiggle = 3;
   await tween(2600, (k) => {
     rate = 40 + 120 * k;
+    chill.rate = 26 * k;
     frozen = k;
     frostLevel(room, k);
     pileSize = k;
@@ -388,6 +468,7 @@ const snowman: Scene = async (stage) => {
   await wait(1300);
 
   // In the fire, the frozen wool nearly puts it out. Then the fire wins.
+  chill.rate = 0;
   const flat = await rip(stage, guy, FIRE, IN_FIRE);
   source = () => ({ x: flat.x, y: flat.y - 10 });
   rate = 50;
@@ -410,22 +491,16 @@ const snowman: Scene = async (stage) => {
 const cookie = (parent: SVGGElement): SVGGElement => {
   const node = g(parent);
   const body = g(node);
-  el(
-    'path',
-    {
-      d: 'M 0 -58 a 13 13 0 1 1 0.1 0 Z M -9 -36 H 9 L 24 -30 Q 30 -24 22 -20 L 11 -24 L 13 -6 L 20 0 Q 18 6 10 4 L 0 -6 L -10 4 Q -18 6 -20 0 L -13 -6 L -11 -24 L -22 -20 Q -30 -24 -24 -30 Z',
-      fill: '#b8692e',
-      stroke: '#8a4a1c',
-      'stroke-width': 2,
-    },
-    body,
-  );
-  el('circle', { cx: -5, cy: -47, r: 2.2, fill: '#2a1a12' }, body);
-  el('circle', { cx: 5, cy: -47, r: 2.2, fill: '#2a1a12' }, body);
-  el('path', { d: 'M -5 -40 Q 0 -36 5 -40', fill: 'none', stroke: '#fff', 'stroke-width': 1.6 }, body);
-  el('circle', { cx: 0, cy: -28, r: 2.2, fill: '#d22630' }, body);
-  el('circle', { cx: 0, cy: -19, r: 2.2, fill: '#2f8a3b' }, body);
-  el('path', { d: 'M -22 -27 l 3 4 M 22 -27 l -3 4 M -16 -2 l 4 -2 M 16 -2 l -4 -2', stroke: '#fff', 'stroke-width': 1.6 }, body);
+  const shape =
+    'M 0 -58 a 13 13 0 1 1 0.1 0 Z M -9 -36 H 9 L 24 -30 Q 30 -24 22 -20 L 11 -24 L 13 -6 L 20 0 Q 18 6 10 4 L 0 -6 L -10 4 Q -18 6 -20 0 L -13 -6 L -11 -24 L -22 -20 Q -30 -24 -24 -30 Z';
+  // Cut-out biscuit: ink edge, baked rim, white icing piped on top.
+  el('path', { d: shape, fill: '#c47a38', stroke: INK, 'stroke-width': 3.2, 'stroke-linejoin': 'round' }, body);
+  el('path', { d: shape, fill: 'none', stroke: '#8a4a1c', 'stroke-width': 1.4, 'stroke-linejoin': 'round', transform: 'translate(0 -1.6) scale(0.9) translate(0 -3.8)', opacity: 0.55 }, body);
+  el('circle', { cx: -5, cy: -47, r: 2.4, fill: INK }, body);
+  el('circle', { cx: 5, cy: -47, r: 2.4, fill: INK }, body);
+  el('path', { d: 'M -6 -40 Q 0 -35 6 -40', fill: 'none', stroke: PAPER, 'stroke-width': 2, 'stroke-linecap': 'round' }, body);
+  for (const [y, fill] of [[-28, '#d22630'], [-19, '#2f8a3b']] as const) el('circle', { cx: 0, cy: y, r: 3, fill, stroke: INK, 'stroke-width': 1.4 }, body);
+  el('path', { d: 'M -23 -26 l 3 4 M 23 -26 l -3 4 M -17 -2 l 4 -2 M 17 -2 l -4 -2 M -9 -53 q 9 -7 18 0', fill: 'none', stroke: PAPER, 'stroke-width': 2, 'stroke-linecap': 'round' }, body);
   return node;
 };
 
@@ -472,6 +547,7 @@ const gingerbread: Scene = async (stage) => {
     const start = guy.world(rand(-40, 40), MOTIF_Y);
     const c: Cookie = { node: cookie(stage.front), x: start.x, y: start.y, r: 0, hop: 0, seed: rand(0, 10) };
     cookies.push(c);
+    burst(stage, start, 0.45, '#fbe9c4');
     await hop(c, target, 600, 120);
     return c;
   };
@@ -506,10 +582,21 @@ const gingerbread: Scene = async (stage) => {
     }
   });
   await wait(500);
-  const biter = el('text', { 'font-size': 40, 'font-weight': 700, fill: '#b3202c' }, stage.front);
-  biter.textContent = 'CHOMP';
   const ear = guy.world(50, -420);
-  set(biter, { x: ear.x + 20, y: ear.y - 10 });
+  const biter = g(stage.front, { transform: `translate(${ear.x + 80} ${ear.y - 24}) rotate(-7)` });
+  let spikes = '';
+  for (let i = 0; i < 20; i += 1) {
+    const a = (i / 20) * Math.PI * 2;
+    const r = i % 2 === 0 ? 1 : 0.68;
+    spikes += `${i === 0 ? 'M' : 'L'} ${Math.cos(a) * 98 * r} ${Math.sin(a) * 46 * r} `;
+  }
+  el('path', { d: `${spikes}Z`, fill: PAPER, stroke: INK, 'stroke-width': 3.5, 'stroke-linejoin': 'round' }, biter);
+  const word = el(
+    'text',
+    { x: 0, y: 13, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 700, fill: '#b3202c', stroke: INK, 'stroke-width': 1.6, 'paint-order': 'stroke', 'font-family': "'IM Fell English', Georgia, serif" },
+    biter,
+  );
+  word.textContent = 'CHOMP';
   guy.shake = 6;
   await wait(1300);
   biter.remove();
@@ -541,13 +628,20 @@ const gingerbread: Scene = async (stage) => {
 
 const raven = (parent: SVGGElement): { node: SVGGElement; wingA: SVGGElement; wingB: SVGGElement } => {
   const node = g(parent);
+  // Cut from black card: a pale paper edge keeps the silhouette readable in the dark room.
+  const cut = { stroke: '#d9cba9', 'stroke-opacity': 0.6, 'stroke-width': 1.4, 'stroke-linejoin': 'round' } as const;
   const wingB = g(node);
-  el('path', { d: 'M 0 0 Q -20 -40 -54 -34 Q -34 -18 -36 -4 Z', fill: '#16121c' }, wingB);
-  el('path', { d: 'M -18 4 Q 0 -14 26 -8 Q 40 -6 44 2 L 54 6 L 42 10 Q 30 18 6 16 L -30 22 L -24 12 Z', fill: '#0c0a10' }, node);
-  el('circle', { cx: 32, cy: -2, r: 2.6, fill: '#ff2233' }, node);
-  el('path', { d: 'M 44 0 L 62 6 L 44 9 Z', fill: '#6d6a75' }, node);
+  el('path', { d: 'M 0 0 Q -20 -40 -54 -34 L -48 -28 L -58 -20 L -46 -16 L -50 -8 L -36 -6 Q -34 -2 -36 4 Z', fill: '#16121c', ...cut }, wingB);
+  // Tail feathers, body, head.
+  el('path', { d: 'M -18 4 L -44 2 L -36 9 L -50 14 L -34 17 L -42 24 L -24 20 Z', fill: '#0c0a10', ...cut }, node);
+  el('path', { d: 'M -18 4 Q 0 -14 26 -8 Q 40 -6 44 2 L 54 6 L 42 10 Q 30 18 6 16 L -30 22 L -24 12 Z', fill: '#0c0a10', ...cut }, node);
+  el('path', { d: 'M -10 8 Q 4 12 22 8 M -4 13 Q 8 16 20 13', fill: 'none', stroke: '#4a4058', 'stroke-width': 1.2, 'stroke-linecap': 'round' }, node);
+  el('path', { d: 'M 44 0 L 63 6 L 44 9 Z', fill: '#c9a24a', stroke: INK, 'stroke-width': 1.3, 'stroke-linejoin': 'round' }, node);
+  el('circle', { cx: 32, cy: -2, r: 3.2, fill: '#ff2233', stroke: INK, 'stroke-width': 1 }, node);
+  el('circle', { cx: 33, cy: -3, r: 0.9, fill: PAPER }, node);
   const wingA = g(node);
-  el('path', { d: 'M 0 2 Q -16 -46 -50 -44 Q -30 -22 -30 0 Z', fill: '#221c2a' }, wingA);
+  el('path', { d: 'M 0 2 Q -16 -46 -50 -44 L -44 -37 L -56 -30 L -42 -27 L -44 -19 L -32 -16 Q -30 -8 -30 0 Z', fill: '#221c2a', ...cut }, wingA);
+  el('path', { d: 'M -6 -4 Q -20 -22 -38 -32 M -4 -2 Q -14 -14 -30 -20', fill: 'none', stroke: '#4a4058', 'stroke-width': 1.2, 'stroke-linecap': 'round' }, wingA);
   return { node, wingA, wingB };
 };
 
@@ -576,8 +670,18 @@ const ravens: Scene = async (stage) => {
   await wait(1800);
 
   // Lightning.
-  const flash = el('rect', { width: 1600, height: 900, fill: '#fff', opacity: 0, 'pointer-events': 'none' }, stage.front);
-  await tween(500, (k) => set(flash, { opacity: k < 0.2 ? k * 4 : 0.8 * (1 - k) }), ease.linear);
+  const flash = el('rect', { width: 1600, height: 900, fill: '#fff3d6', opacity: 0, 'pointer-events': 'none' }, stage.front);
+  // A jagged paper bolt in the window, cut from the same card as the flash.
+  const bolt = el('path', { d: 'M 470 150 L 418 270 L 450 266 L 392 438 L 506 250 L 470 254 L 508 150 Z', fill: '#fffbe8', stroke: INK, 'stroke-width': 3.5, 'stroke-linejoin': 'round', opacity: 0, 'pointer-events': 'none' }, stage.front);
+  await tween(
+    500,
+    (k) => {
+      set(flash, { opacity: k < 0.2 ? k * 4 : 0.8 * (1 - k) });
+      set(bolt, { opacity: k < 0.2 ? 1 : Math.max(0, 1 - (k - 0.2) * 2.2) });
+    },
+    ease.linear,
+  );
+  bolt.remove();
 
   if (guy.motif) {
     for (const cell of guy.motif.querySelectorAll('[data-cell="K"], [data-cell="R"], [data-cell="O"]')) set(cell, { opacity: 0 });
@@ -597,6 +701,11 @@ const ravens: Scene = async (stage) => {
       set(r.wingB, { transform: `scale(1 ${-beat * 0.8})` });
     }
   });
+  // The flock sheds feathers as it beats about the room.
+  const moult = sparks(stage, () => {
+    const r = flock.length ? flock[Math.floor(Math.random() * flock.length)] : undefined;
+    return r ? { x: r.x, y: r.y } : undefined;
+  }, 0, 'feather');
   const head = (): Point => guy.world(0, -400);
   const circling = (i: number, radius: number, speed: number) => (): Point => {
     const a = now() * 0.001 * speed + i;
@@ -610,6 +719,7 @@ const ravens: Scene = async (stage) => {
     flock.push({ ...parts, x: start.x, y: start.y, target: circling(i, 130 + i * 12, 2 + (i % 3) * 0.6), pull: 3, seed: rand(0, 10), flap: rand(0.9, 1.3) });
     await wait(160);
   }
+  moult.rate = 5;
   guy.setFace('scream');
   guy.shake = 3;
   const perched = flock[0];
@@ -686,6 +796,7 @@ const ravens: Scene = async (stage) => {
   await tween(500, (k) => flock.forEach((r) => set(r.node, { opacity: 1 - k })));
   for (const r of flock) r.node.remove();
   flock.length = 0;
+  moult.rate = 0;
   await wait(1200);
 
   // Ahti the janitor comes in whistling and takes the body away.
@@ -695,7 +806,7 @@ const ravens: Scene = async (stage) => {
   const notes = tick(stage, (_dt, t) => {
     if (Math.random() < 0.02) {
       const p = ahti.world(30, -400);
-      const note = el('text', { x: p.x, y: p.y, 'font-size': 30, fill: '#f4ead2' }, stage.front);
+      const note = el('text', { x: p.x, y: p.y, 'font-size': 30, fill: PAPER, stroke: INK, 'stroke-width': 3, 'paint-order': 'stroke', 'font-family': "'IM Fell English', Georgia, serif" }, stage.front);
       note.textContent = Math.random() < 0.5 ? '♪' : '♫';
       void tween(1400, (k) => set(note, { y: p.y - 70 * k, x: p.x + Math.sin(t + k * 6) * 12, opacity: 1 - k }), ease.linear).then(() => note.remove());
     }

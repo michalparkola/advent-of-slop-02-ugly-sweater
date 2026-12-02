@@ -1,8 +1,8 @@
 // What every scene does: walk in, throw the sweater off, run, and the clock that rewinds it all.
-import { cancelScene, ease, lerp, onTick, rand, tween, wait } from './anim';
+import { cancelScene, ease, lerp, onTick, pick, rand, tween, wait } from './anim';
 import type { Guy } from './guy';
 import { DOOR, type Room } from './room';
-import { el, g, set } from './svg';
+import { INK, el, g, set } from './svg';
 import { MOTIF_Y, drawFlatSweater, type Sweater } from './sweaters';
 
 export interface Stage {
@@ -26,15 +26,215 @@ export interface Point {
 
 export const STAND: Point & { s: number } = { x: 470, y: 792, s: 1 };
 
-export const newStage = (room: Room, onKilled: () => void): Stage => ({
-  room,
-  back: g(room.fxBack),
-  front: g(room.fxFront),
-  undo: [],
-  stops: [],
-  actors: [],
-  onKilled,
-});
+
+// ---------------------------------------------------------------- Paper theatre materials
+// Every effect is a flat printed cut-out: a fill of one colour, a heavy ink outline, a little engraved hatching.
+
+export { INK };
+export const PAPER = '#f1e4c3';
+export const GILT = '#e2b04a';
+
+const fix = (n: number): string => n.toFixed(2);
+
+/** Six arms with barbs: an engraved ice crystal of radius `r`. */
+const crystal = (r: number): string => {
+  let d = '';
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    d += `M 0 0 L ${fix(c * r)} ${fix(s * r)}`;
+    for (const side of [-1, 1]) {
+      const b = a + side * 0.9;
+      d += ` M ${fix(c * r * 0.6)} ${fix(s * r * 0.6)} l ${fix(Math.cos(b) * r * 0.32)} ${fix(Math.sin(b) * r * 0.32)}`;
+    }
+  }
+  return d;
+};
+
+/** Pieces that effects stamp with <use>. They take their fill from the <use>, and keep their ink. */
+const paperDefs = (room: Room): void => {
+  const { defs } = room;
+  if (defs.querySelector('#pt-glint')) return;
+  const ink = { stroke: INK, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' } as const;
+  // A four-pointed gleam, the kind engravers put around anything magic.
+  const glint = el('g', { id: 'pt-glint' }, defs);
+  el('path', { d: 'M 0 -13 Q 1.8 -1.8 13 0 Q 1.8 1.8 0 13 Q -1.8 1.8 -13 0 Q -1.8 -1.8 0 -13 Z', 'stroke-width': 1.6, ...ink }, glint);
+  // A spark, cut as a diamond.
+  const ember = el('g', { id: 'pt-ember' }, defs);
+  el('path', { d: 'M 0 -7 L 3.8 0 L 0 7 L -3.8 0 Z', 'stroke-width': 1.3, ...ink }, ember);
+  // A torn scrap of paper.
+  const scrap = el('g', { id: 'pt-scrap' }, defs);
+  el('path', { d: 'M -5 -2 L -1.5 -4 L 3.5 -3 L 5.5 0.5 L 1.5 3.5 L -3.5 3 Z', 'stroke-width': 1.2, ...ink }, scrap);
+  // A feather with its quill.
+  const feather = el('g', { id: 'pt-feather' }, defs);
+  el('path', { d: 'M 0 -20 C 10 -14 11 2 0 18 C -11 2 -10 -14 0 -20 Z', 'stroke-width': 1.3, ...ink }, feather);
+  el('path', { d: 'M 0 -16 L 0 24', fill: 'none', 'stroke-width': 1.3, ...ink }, feather);
+  // Ice: arms with an ink halo, so it reads on snow and on dark rooms alike.
+  const flakeA = el('g', { id: 'pt-flake-a', fill: 'none', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, defs);
+  el('path', { d: crystal(13), stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, flakeA);
+  el('path', { d: crystal(13), stroke: '#f6faff', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, flakeA);
+  const flakeB = el('g', { id: 'pt-flake-b' }, defs);
+  el('path', { d: 'M 0 -10 L 8.7 -5 L 8.7 5 L 0 10 L -8.7 5 L -8.7 -5 Z', fill: '#f6faff', stroke: '#1d2a44', 'stroke-width': 1.8, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, flakeB);
+  el('path', { d: crystal(7), fill: 'none', stroke: '#6f8fb8', 'stroke-width': 1.2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }, flakeB);
+};
+
+/** A closed outline of round bumps, radius about 1: a puff of smoke, a drift of snow. */
+export const cloud = (bumps: number): string => {
+  const pts: Point[] = Array.from({ length: bumps }, (_unused, i) => {
+    const a = (i / bumps) * Math.PI * 2 + rand(-0.08, 0.08);
+    const r = rand(0.76, 0.92);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.86 };
+  });
+  const first = pts[0] as Point;
+  let d = `M ${fix(first.x)} ${fix(first.y)}`;
+  pts.forEach((p, i) => {
+    const to = i === pts.length - 1 ? first : (pts[i + 1] as Point);
+    const rb = (Math.hypot(to.x - p.x, to.y - p.y) / 2) * 1.12;
+    d += ` A ${fix(rb)} ${fix(rb)} 0 0 1 ${fix(to.x)} ${fix(to.y)}`;
+  });
+  return `${d} Z`;
+};
+const CLOUDS = [cloud(8), cloud(9), cloud(7), cloud(10)];
+
+export interface Emitter {
+  /** Motes per second. Can change at any time. */
+  rate: number;
+  stop: () => void;
+}
+
+type MoteKind = 'glint' | 'ember' | 'feather' | 'scrap';
+
+interface Mote {
+  node: SVGUseElement;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  spin: number;
+  size: number;
+  seed: number;
+}
+
+const MOTES: Record<MoteKind, { href: string; fills: readonly string[]; stroke?: string }> = {
+  glint: { href: '#pt-glint', fills: [GILT, '#fff3cf', '#f2c46a'] },
+  ember: { href: '#pt-ember', fills: ['#ff9a2e', '#ffd04a', '#f0541c'] },
+  feather: { href: '#pt-feather', fills: ['#1a1522', '#241c2e'] },
+  scrap: { href: '#pt-scrap', fills: ['#a59c8e', '#7b7268', '#d8cdb4'] },
+};
+
+/** Magic and fire dust: gleams that twinkle, sparks that rise, scraps and feathers that drift. */
+export const sparks = (
+  stage: Stage,
+  source: () => Point | undefined,
+  rate: number,
+  kind: MoteKind = 'glint',
+  fills?: readonly string[],
+): Emitter => {
+  const look = MOTES[kind];
+  const palette = fills ?? look.fills;
+  const live: Mote[] = [];
+  let on = true;
+  let acc = 0;
+  const emitter: Emitter = { rate, stop: () => (on = false) };
+  tick(stage, (dt, t) => {
+    acc += on ? dt * emitter.rate : 0;
+    while (acc > 1000) {
+      acc -= 1000;
+      const p = source();
+      if (!p) break;
+      const mote: Mote = {
+        node: el('use', { href: look.href, fill: pick(palette) }, stage.front),
+        x: p.x + (kind === 'glint' ? rand(-10, 10) : 0),
+        y: p.y + (kind === 'glint' ? rand(-10, 10) : 0),
+        vx: rand(-0.03, 0.03),
+        vy: 0,
+        age: 0,
+        life: 0,
+        spin: rand(-0.3, 0.3),
+        size: 1,
+        seed: rand(0, 10),
+      };
+      if (kind === 'glint') {
+        mote.vy = rand(-0.05, 0.01);
+        mote.life = rand(700, 1100);
+        mote.size = rand(0.45, 1.05);
+        mote.spin = rand(-0.1, 0.1);
+      } else if (kind === 'ember') {
+        mote.vy = -rand(0.05, 0.11);
+        mote.life = rand(1100, 1900);
+        mote.size = rand(0.5, 1);
+      } else if (kind === 'scrap') {
+        mote.vy = -0.06;
+        mote.life = 2200;
+        mote.size = rand(0.7, 1.3);
+        mote.spin = rand(-0.4, 0.4);
+      } else {
+        mote.vy = rand(0.015, 0.04);
+        mote.life = rand(2600, 3600);
+        mote.size = rand(0.5, 0.85);
+        mote.spin = rand(-0.1, 0.1);
+      }
+      live.push(mote);
+    }
+    for (const m of [...live]) {
+      m.age += dt;
+      const k = m.age / m.life;
+      m.x += m.vx * dt + (kind === 'glint' ? 0 : Math.sin(t * 0.005 + m.seed * 9) * (kind === 'feather' ? 0.45 : 0.3));
+      m.y += m.vy * dt;
+      let scale = m.size;
+      let opacity = 1;
+      if (kind === 'glint') scale *= Math.sin(Math.PI * Math.min(1, k)) ** 0.7;
+      else if (kind === 'ember') {
+        scale *= 1 - 0.5 * k;
+        opacity = 1 - k * k;
+      } else if (kind === 'feather') opacity = Math.min(1, (1 - k) * 3);
+      else opacity = 1 - k;
+      const tilt = kind === 'feather' ? Math.sin(t * 0.003 + m.seed) * 50 : m.age * m.spin;
+      set(m.node, { transform: `translate(${fix(m.x)} ${fix(m.y)}) rotate(${fix(tilt)}) scale(${fix(Math.max(0, scale))})`, opacity: fix(opacity) });
+      if (k >= 1) {
+        m.node.remove();
+        live.splice(live.indexOf(m), 1);
+      }
+    }
+  });
+  return emitter;
+};
+
+/** A comic-book burst: ink rays round a paper star, for a landing or a bite. */
+export const burst = (stage: Stage, at: Point, size = 1, fill = PAPER): void => {
+  const node = g(stage.front, { transform: `translate(${at.x} ${at.y}) scale(0)`, opacity: 1 });
+  let star = '';
+  let rays = '';
+  for (let i = 0; i < 14; i += 1) {
+    const a = (i / 14) * Math.PI * 2 + 0.2;
+    const r = i % 2 === 0 ? 34 : 19;
+    star += `${i === 0 ? 'M' : 'L'} ${fix(Math.cos(a) * r)} ${fix(Math.sin(a) * r)} `;
+    if (i % 2 === 0) rays += `M ${fix(Math.cos(a) * 42)} ${fix(Math.sin(a) * 42)} L ${fix(Math.cos(a) * 58)} ${fix(Math.sin(a) * 58)} `;
+  }
+  el('path', { d: `${star}Z`, fill, stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, node);
+  el('path', { d: rays, fill: 'none', stroke: INK, 'stroke-width': 3, 'stroke-linecap': 'round' }, node);
+  void tween(
+    380,
+    (k) => set(node, { transform: `translate(${at.x} ${at.y}) scale(${fix(size * lerp(0.35, 1, k))})`, opacity: fix(1 - k * k) }),
+    ease.out,
+  ).then(() => node.remove());
+};
+
+export const newStage = (room: Room, onKilled: () => void): Stage => {
+  paperDefs(room);
+  return {
+    room,
+    back: g(room.fxBack),
+    front: g(room.fxFront),
+    undo: [],
+    stops: [],
+    actors: [],
+    onKilled,
+  };
+};
 
 export const tick = (stage: Stage, fn: (dt: number, t: number) => void): (() => void) => {
   const stop = onTick(fn);
@@ -110,6 +310,7 @@ export const rip = async (stage: Stage, guy: Guy, landing?: Point, size = 1): Pr
     },
     ease.in,
   );
+  burst(stage, { x: flat.x, y: flat.y - 10 }, size < 1 ? 0.55 : 0.8);
   return flat;
 };
 
@@ -135,9 +336,16 @@ export const rewind = async (stage: Stage): Promise<void> => {
   const from = room.clock.offset + room.clock.race;
   const fire = room.fire.level;
   room.clock.offset = 0;
+  // Gilt gleams spin off the dial while the hands run back.
+  const dial = { x: 860, y: 286 };
+  const gleam = sparks(stage, () => {
+    const a = rand(0, Math.PI * 2);
+    return { x: dial.x + Math.cos(a) * 62, y: dial.y + Math.sin(a) * 62 };
+  }, 0, 'glint');
   await tween(
     3400,
     (k) => {
+      gleam.rate = 28 * Math.sin(Math.PI * k);
       room.clock.race = from * (1 - k);
       room.fire.level = lerp(fire, 1, k);
       set(room.veil, { opacity: 0.55 * Math.sin(Math.PI * k) });
@@ -175,18 +383,36 @@ export const abandon = (stage: Stage): void => {
   void room.door(false, 300);
 };
 
-/** A flame that flickers by itself; `size` can grow it from 0. */
+/** A flame that flickers by itself; `size` can grow it from 0. Four paper tongues, one on top of the other. */
 export const flame = (stage: Stage, parent: SVGGElement, x: number, y: number, size = 1): { size: number; node: SVGGElement } => {
   const node = g(parent);
-  el('path', { d: 'M 0 0 C -15 -4 -18 -30 0 -56 C 18 -30 15 -4 0 0 Z', fill: 'url(#flame)', opacity: 0.95 }, node);
-  el('path', { d: 'M 0 -2 C -7 -4 -8 -18 0 -30 C 8 -18 7 -4 0 -2 Z', fill: '#fff6c8', opacity: 0.85 }, node);
+  el(
+    'path',
+    {
+      d: 'M 0 2 C -18 2 -26 -14 -20 -32 C -17 -26 -13 -25 -11 -28 C -13 -42 -6 -52 3 -64 C 5 -50 12 -44 14 -34 C 17 -38 22 -30 21 -20 C 22 -8 14 2 0 2 Z',
+      fill: '#c7371c',
+      stroke: INK,
+      'stroke-width': 2.6,
+      'stroke-linejoin': 'round',
+    },
+    node,
+  );
+  el('path', { d: 'M -15 -6 Q -18 -16 -14 -24 M -11 -3 Q -13 -10 -10 -15 M 16 -8 Q 18 -16 15 -24', fill: 'none', stroke: INK, 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: 0.55 }, node);
+  const mid = g(node);
+  el('path', { d: 'M 0 0 C -11 0 -16 -10 -12 -22 C -9 -18 -6 -18 -5 -22 C -6 -34 -2 -42 2 -50 C 4 -40 10 -36 11 -26 C 14 -14 10 0 0 0 Z', fill: '#f08a1f' }, mid);
+  const inner = g(node);
+  el('path', { d: 'M 0 -1 C -6 -1 -9 -8 -6 -16 C -3 -13 -1 -14 0 -18 C 1 -26 3 -30 4 -34 C 6 -26 9 -22 8 -14 C 8 -6 5 -1 0 -1 Z', fill: '#ffd24a' }, inner);
+  el('path', { d: 'M 0 -1 C -3 -1 -4 -5 -2 -10 C 0 -14 1 -16 2 -20 C 4 -14 5 -8 3 -3 Z', fill: '#fff4c9' }, inner);
   const state = { size, node };
   const seed = Math.random() * 100;
   tick(stage, (_dt, t) => {
     const s = state.size;
     set(node, {
+      visibility: s > 0.01 ? 'visible' : 'hidden',
       transform: `translate(${x} ${y}) scale(${s * (1 + 0.08 * Math.sin(t * 0.03 + seed))} ${s * (0.85 + 0.25 * Math.sin(t * 0.021 + seed))}) skewX(${Math.sin(t * 0.011 + seed) * 10})`,
     });
+    set(mid, { transform: `skewX(${-Math.sin(t * 0.017 + seed) * 7}) scale(1 ${0.94 + 0.1 * Math.sin(t * 0.026 + seed)})` });
+    set(inner, { transform: `skewX(${Math.sin(t * 0.023 + seed) * 8}) scale(1 ${0.9 + 0.14 * Math.sin(t * 0.034 + seed)})` });
   });
   return state;
 };
@@ -202,24 +428,29 @@ export const blob = (r: number, spikes: number, roughness: number): string => {
   return `${d}Z`;
 };
 
-/** Puffs that rise and spread: smoke, or steam. Returns a function that stops new puffs. */
+/** Puffs that rise and spread: smoke, or steam. Each is a scalloped paper cloud with an ink edge. Returns a function that stops new puffs. */
 export const puffs = (stage: Stage, source: () => Point | undefined, rate: number, colour = '#6b6b6b', life = 2600): (() => void) => {
   let acc = 0;
-  const live: { node: SVGCircleElement; x: number; y: number; age: number; drift: number }[] = [];
+  const live: { node: SVGGElement; x: number; y: number; age: number; drift: number; turn: number }[] = [];
   let on = true;
   tick(stage, (dt) => {
     acc += dt * rate;
     const p = on ? source() : undefined;
     while (acc > 1000) {
       acc -= 1000;
-      if (p) live.push({ node: el('circle', { r: 10, fill: colour }, stage.front), x: p.x + rand(-20, 20), y: p.y, age: 0, drift: rand(-0.03, 0.03) });
+      if (!p) continue;
+      const node = g(stage.front, { opacity: 0 });
+      el('path', { d: pick(CLOUDS), fill: colour, stroke: INK, 'stroke-width': 2, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, node);
+      el('path', { d: 'M -0.55 0.22 Q -0.25 0.55 0.3 0.5 M -0.32 -0.02 Q -0.02 0.24 0.5 0.14', fill: 'none', stroke: INK, 'stroke-width': 1.2, 'stroke-linecap': 'round', opacity: 0.4, 'vector-effect': 'non-scaling-stroke' }, node);
+      live.push({ node, x: p.x + rand(-20, 20), y: p.y, age: 0, drift: rand(-0.03, 0.03), turn: rand(-25, 25) });
     }
     for (const puff of [...live]) {
       puff.age += dt;
       puff.y -= dt * 0.08;
       puff.x += dt * puff.drift;
       const k = puff.age / life;
-      set(puff.node, { cx: puff.x, cy: puff.y, r: 10 + 40 * k, opacity: 0.5 * (1 - k) });
+      const r = 10 + 40 * k;
+      set(puff.node, { transform: `translate(${fix(puff.x)} ${fix(puff.y)}) rotate(${fix(puff.turn * k)}) scale(${fix(r * 0.9)})`, opacity: fix(0.62 * (1 - k)) });
       if (k >= 1) {
         puff.node.remove();
         live.splice(live.indexOf(puff), 1);
@@ -229,38 +460,15 @@ export const puffs = (stage: Stage, source: () => Point | undefined, rate: numbe
   return () => (on = false);
 };
 
-/** Grey flakes that float up from a burning thing and fade. */
+/** Paper scraps and gilt sparks that float up from a burning thing and fade. */
 const ashFlakes = (stage: Stage, at: Point, spread: number, rate: number): (() => void) => {
-  let on = true;
-  let acc = 0;
-  const flakes: { node: SVGRectElement; x: number; y: number; vx: number; age: number; spin: number }[] = [];
-  tick(stage, (dt, t) => {
-    acc += on ? dt * rate : 0;
-    while (acc > 1000) {
-      acc -= 1000;
-      const lit = Math.random() < 0.3;
-      flakes.push({
-        node: el('rect', { width: rand(3, 7), height: rand(2, 5), fill: lit ? '#ff9a3a' : '#9a948c' }, stage.front),
-        x: at.x + rand(-spread, spread),
-        y: at.y - rand(0, 20),
-        vx: rand(-0.02, 0.02),
-        age: 0,
-        spin: rand(-0.4, 0.4),
-      });
-    }
-    for (const f of [...flakes]) {
-      f.age += dt;
-      f.y -= dt * 0.06;
-      f.x += f.vx * dt + Math.sin(t * 0.005 + f.spin * 9) * 0.3;
-      const k = f.age / 2200;
-      set(f.node, { x: f.x, y: f.y, opacity: 1 - k, transform: `rotate(${f.age * f.spin} ${f.x} ${f.y})` });
-      if (k >= 1) {
-        f.node.remove();
-        flakes.splice(flakes.indexOf(f), 1);
-      }
-    }
-  });
-  return () => (on = false);
+  const where = (): Point => ({ x: at.x + rand(-spread, spread), y: at.y - rand(0, 20) });
+  const scraps = sparks(stage, where, rate * 0.7, 'scrap');
+  const embers = sparks(stage, where, rate * 0.5, 'ember');
+  return () => {
+    scraps.stop();
+    embers.stop();
+  };
 };
 
 /** The fire flares up, chars the sweater and leaves a small heap of ash with embers in it. */
@@ -278,9 +486,10 @@ export const burnToAsh = async (stage: Stage, flat: Flat): Promise<void> => {
   });
   // It falls apart into a heap of ash.
   const heap = g(stage.front, { transform: `translate(${flat.x} ${flat.y + 22})` });
-  el('path', { d: 'M -64 0 Q -50 -16 -30 -14 Q -16 -28 4 -22 Q 22 -30 38 -16 Q 58 -16 66 0 Z', fill: '#5f5a55' }, heap);
-  el('path', { d: 'M -40 -4 Q -26 -14 -10 -10 Q 8 -18 24 -8', fill: 'none', stroke: '#8a847c', 'stroke-width': 3, 'stroke-linecap': 'round' }, heap);
-  const embers = [-40, -18, 6, 28, 46].map((x, i) => el('circle', { cx: x, cy: -4 - (i % 2) * 7, r: 3, fill: '#ff6a1a' }, heap));
+  el('path', { d: 'M -64 0 Q -50 -16 -30 -14 Q -16 -28 4 -22 Q 22 -30 38 -16 Q 58 -16 66 0 Z', fill: '#6a635c', stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, heap);
+  el('path', { d: 'M -52 -2 l 7 -9 M -40 -2 l 9 -12 M -26 -2 l 9 -14 M -8 -2 l 9 -14 M 10 -2 l 9 -12 M 28 -2 l 8 -10 M 44 -2 l 7 -8', fill: 'none', stroke: INK, 'stroke-width': 1.4, 'stroke-linecap': 'round', opacity: 0.45 }, heap);
+  el('path', { d: 'M -40 -4 Q -26 -14 -10 -10 Q 8 -18 24 -8', fill: 'none', stroke: '#b5ad9f', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, heap);
+  const embers = [-40, -18, 6, 28, 46].map((x, i) => el('use', { href: '#pt-ember', fill: i % 2 ? '#ffd04a' : '#ff7a1a', transform: `translate(${x} ${-6 - (i % 2) * 7}) scale(0.9)` }, heap));
   tick(stage, (_dt, t) => embers.forEach((e, i) => set(e, { opacity: 0.3 + 0.7 * Math.abs(Math.sin(t * 0.004 + i * 1.7)) })));
   set(heap, { opacity: 0 });
   await tween(900, (k) => {
