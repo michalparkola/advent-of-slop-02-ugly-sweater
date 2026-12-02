@@ -204,6 +204,15 @@ const drawMotif = (parent: SVGGElement, sweater: Sweater): SVGGElement => {
   return group;
 };
 
+let clipCount = 0;
+/** A group clipped to `d`, so knitted bands stop at the edge of the garment. */
+const clipped = (parent: SVGGElement, d: string): SVGGElement => {
+  clipCount += 1;
+  const id = `knit-clip-${clipCount}`;
+  el('path', { d }, el('clipPath', { id }, parent));
+  return g(parent, { 'clip-path': `url(#${id})` });
+};
+
 /** A zigzag band of knitted pixels across the body. */
 const drawBand = (parent: SVGGElement, sweater: Sweater, y: number, half: number): void => {
   const px = 6;
@@ -220,44 +229,85 @@ const drawBand = (parent: SVGGElement, sweater: Sweater, y: number, half: number
   }
 };
 
-export const TORSO_PATH =
-  'M -60 -340 Q 0 -324 60 -340 L 80 -332 Q 88 -252 84 -166 L -84 -166 Q -88 -252 -80 -332 Z';
+/** Vertical rib lines between two edges, for collars, cuffs and the hem. */
+const ribs = (parent: SVGGElement, d: string, colour: string, x0: number, x1: number, y0: number, y1: number, step: number): void => {
+  const band = clipped(parent, d);
+  let lines = '';
+  for (let x = x0; x <= x1; x += step) lines += `M ${x} ${y0} L ${x} ${y1} `;
+  el('path', { d: lines, stroke: colour, 'stroke-width': 1.6, opacity: 0.45 }, band);
+};
 
-/** The body of the sweater, drawn in the wearer's coordinates (shoulders at y -340, hem at y -166). */
+/** The body of the sweater: sloped shoulders, a little slack at the waist, a ribbed hem and collar. */
+export const TORSO_PATH =
+  'M -20 -353 Q 0 -345 20 -353 L 56 -342 Q 78 -336 83 -316 Q 88 -282 81 -250 Q 77 -222 82 -196 L 84 -180 L -84 -180 L -82 -196 Q -77 -222 -81 -250 Q -88 -282 -83 -316 Q -78 -336 -56 -342 Z';
+const HEM_PATH = 'M -84 -184 Q 0 -176 84 -184 L 77 -160 Q 0 -153 -77 -160 Z';
+const COLLAR_PATH = 'M -31 -354 Q 0 -360 31 -354 Q 24 -330 0 -328 Q -24 -330 -31 -354 Z M -20 -350 Q 0 -339 20 -350 Q 0 -355 -20 -350 Z';
+
+/** The body of the sweater, drawn in the wearer's coordinates (shoulders at y -340, hem at y -160). */
 export const drawTorso = (parent: SVGGElement, sweater: Sweater): { group: SVGGElement; motif: SVGGElement } => {
   const group = g(parent, { class: 'sweater-torso' });
-  el('path', { d: TORSO_PATH, fill: sweater.base, stroke: sweater.dark, 'stroke-width': 3 }, group);
-  drawBand(group, sweater, -318, 78);
-  drawBand(group, sweater, -198, 82);
+  el('path', { d: TORSO_PATH, fill: sweater.base, stroke: sweater.dark, 'stroke-width': 3, 'stroke-linejoin': 'round' }, group);
+  const bands = clipped(group, TORSO_PATH);
+  drawBand(bands, sweater, -326, 90);
+  drawBand(bands, sweater, -198, 90);
   const motif = drawMotif(group, sweater);
   el('path', { d: TORSO_PATH, fill: 'url(#knit)', 'pointer-events': 'none' }, group);
-  // Ribbed hem and collar.
-  el('rect', { x: -85, y: -178, width: 170, height: 16, rx: 5, fill: sweater.dark }, group);
-  for (let x = -80; x <= 80; x += 7) {
-    el('line', { x1: x, y1: -176, x2: x, y2: -164, stroke: sweater.base, 'stroke-width': 2, opacity: 0.5 }, group);
-  }
-  el('path', { d: 'M -34 -338 Q 0 -314 34 -338', fill: 'none', stroke: sweater.dark, 'stroke-width': 9 }, group);
+  el('path', { d: TORSO_PATH, fill: 'url(#shade)', 'pointer-events': 'none' }, group);
+  // Folds where the arms meet the body, and slack above the hem.
+  el(
+    'path',
+    { d: 'M -74 -300 Q -62 -276 -70 -250 M 74 -300 Q 62 -276 70 -250 M -60 -190 Q -50 -200 -38 -190 M 30 -191 Q 44 -201 56 -190', fill: 'none', stroke: sweater.dark, 'stroke-width': 2.5, 'stroke-linecap': 'round', opacity: 0.55 },
+    group,
+  );
+  el('path', { d: HEM_PATH, fill: sweater.dark, stroke: sweater.dark, 'stroke-width': 2, 'stroke-linejoin': 'round' }, group);
+  ribs(group, HEM_PATH, sweater.base, -84, 84, -186, -150, 5);
+  el('path', { d: COLLAR_PATH, fill: sweater.dark, 'fill-rule': 'evenodd' }, group);
+  ribs(group, COLLAR_PATH, sweater.base, -32, 32, -362, -326, 4);
   return { group, motif };
 };
 
-/** A sleeve on an arm that hangs down from the shoulder at (0, 0). */
-export const drawSleeve = (parent: SVGGElement, sweater: Sweater): SVGGElement => {
+const UPPER_SLEEVE = 'M -23 0 Q -23 -21 0 -21 Q 23 -21 23 0 Q 23 40 18 76 L -18 76 Q -23 40 -23 0 Z';
+const FORE_SLEEVE = 'M -19 -6 Q -20 28 -16 50 L 16 50 Q 20 28 19 -6 Z';
+const CUFF = 'M -17 46 L 17 46 L 15 64 Q 0 67 -15 64 Z';
+
+/** The upper sleeve, on an arm that hangs down from the shoulder at (0, 0). */
+const drawUpperSleeve = (parent: SVGGElement, sweater: Sweater): SVGGElement => {
   const group = g(parent, { class: 'sweater-sleeve' });
-  el('rect', { x: -21, y: -8, width: 42, height: 120, rx: 16, fill: sweater.base, stroke: sweater.dark, 'stroke-width': 3 }, group);
-  el('rect', { x: -20, y: 44, width: 40, height: 7, fill: sweater.band }, group);
-  el('rect', { x: -20, y: 54, width: 40, height: 4, fill: sweater.band2 }, group);
-  el('rect', { x: -21, y: -8, width: 42, height: 120, rx: 16, fill: 'url(#knit)' }, group);
-  el('rect', { x: -21, y: 100, width: 42, height: 16, rx: 6, fill: sweater.dark }, group);
+  el('path', { d: UPPER_SLEEVE, fill: sweater.base, stroke: sweater.dark, 'stroke-width': 3 }, group);
+  const band = clipped(group, UPPER_SLEEVE);
+  el('rect', { x: -24, y: 34, width: 48, height: 7, fill: sweater.band }, band);
+  el('rect', { x: -24, y: 44, width: 48, height: 4, fill: sweater.band2 }, band);
+  el('path', { d: UPPER_SLEEVE, fill: 'url(#knit)' }, group);
+  el('path', { d: UPPER_SLEEVE, fill: 'url(#shade)' }, group);
   return group;
 };
+
+/** The lower sleeve with its cuff, on a forearm that starts at the elbow at (0, 0). */
+const drawForeSleeve = (parent: SVGGElement, sweater: Sweater): SVGGElement => {
+  const group = g(parent, { class: 'sweater-sleeve' });
+  el('circle', { cx: 0, cy: 0, r: 19, fill: sweater.base }, group);
+  el('path', { d: FORE_SLEEVE, fill: sweater.base, stroke: sweater.dark, 'stroke-width': 3 }, group);
+  el('path', { d: FORE_SLEEVE, fill: 'url(#knit)' }, group);
+  el('path', { d: FORE_SLEEVE, fill: 'url(#shade)' }, group);
+  el('path', { d: CUFF, fill: sweater.dark }, group);
+  ribs(group, CUFF, sweater.base, -17, 17, 44, 68, 4);
+  return group;
+};
+
+/** Both parts of one sleeve: on the upper arm and on the forearm. */
+export const drawSleeve = (upper: SVGGElement, fore: SVGGElement, sweater: Sweater): SVGGElement[] => [
+  drawUpperSleeve(upper, sweater),
+  drawForeSleeve(fore, sweater),
+];
 
 /** The whole sweater laid flat, centred on its chest, for when it is thrown off. */
 export const drawFlatSweater = (parent: SVGGElement, sweater: Sweater): SVGGElement => {
   const group = g(parent, { class: 'flat-sweater' });
-  const left = g(group, { transform: 'translate(-74 -84) rotate(58)' });
-  drawSleeve(left, sweater);
-  const right = g(group, { transform: 'translate(74 -84) rotate(-58)' });
-  drawSleeve(right, sweater);
+  for (const side of [-1, 1]) {
+    const sleeve = g(group, { transform: `translate(${side * 70} -80) rotate(${-side * 62})` });
+    drawForeSleeve(g(sleeve, { transform: 'translate(0 70) rotate(4)' }), sweater);
+    drawUpperSleeve(sleeve, sweater);
+  }
   const torso = g(group, { transform: `translate(0 ${-MOTIF_Y})` });
   drawTorso(torso, sweater);
   return group;

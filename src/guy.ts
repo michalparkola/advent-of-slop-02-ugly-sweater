@@ -1,7 +1,7 @@
 // A cartoon person seen from the front, with joints that scenes can move.
 import { ease, lerp, onTick, pick, tween } from './anim';
 import { el, g, set } from './svg';
-import { drawSleeve, drawTorso, type Sweater } from './sweaters';
+import { TORSO_PATH, drawSleeve, drawTorso, type Sweater } from './sweaters';
 
 export type Face = 'smile' | 'smug' | 'worried' | 'scream' | 'dead' | 'whistle' | 'grim';
 
@@ -41,8 +41,8 @@ export class Guy {
   private readonly body: SVGGElement;
   private readonly legL: SVGGElement;
   private readonly legR: SVGGElement;
-  private readonly armL: SVGGElement;
-  private readonly armR: SVGGElement;
+  private readonly armL: { arm: SVGGElement; fore: SVGGElement };
+  private readonly armR: { arm: SVGGElement; fore: SVGGElement };
   private readonly head: SVGGElement;
   private readonly face: SVGGElement;
   private readonly sweaterParts: SVGGElement[] = [];
@@ -65,6 +65,9 @@ export class Guy {
   walking = 0;
   private phase = 0;
   private bob = 0;
+  private sway = 0;
+  private liftL = 0;
+  private liftR = 0;
 
   constructor(
     parent: SVGGElement,
@@ -75,13 +78,17 @@ export class Guy {
     el('ellipse', { cx: 0, cy: 0, rx: 74, ry: 13, fill: '#000', opacity: 0.28, class: 'shadow' }, this.root);
     this.body = g(this.root);
 
-    this.legL = this.leg(-24);
-    this.legR = this.leg(24);
+    this.legL = this.leg(-1);
+    this.legR = this.leg(1);
+    // Hips: the top of the trousers, under the hem.
+    el('path', { d: 'M -54 -204 L 54 -204 Q 58 -178 52 -160 Q 26 -150 0 -158 Q -26 -150 -52 -160 Q -58 -178 -54 -204 Z', fill: look.pants }, this.body);
 
     const jacket = sweater === 'janitor';
     const top = jacket ? AHTI_LOOK.tee : look.tee;
-    el('path', { d: 'M -58 -340 Q 0 -326 58 -340 L 76 -330 Q 82 -252 80 -166 L -80 -166 Q -82 -252 -76 -330 Z', fill: top }, this.body);
-    el('rect', { x: -15, y: -360, width: 30, height: 32, rx: 8, fill: look.skin }, this.body);
+    el('path', { d: 'M -15 -372 L 15 -372 L 18 -344 Q 0 -336 -18 -344 Z', fill: look.skin }, this.body);
+    el('path', { d: 'M -15 -364 Q 0 -352 15 -364 L 15 -356 Q 0 -346 -15 -356 Z', fill: '#000', opacity: 0.12 }, this.body);
+    el('path', { d: TORSO_PATH, fill: top, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 2 }, this.body);
+    el('path', { d: TORSO_PATH, fill: 'url(#shade)' }, this.body);
     if (jacket) {
       this.drawOveralls();
     } else {
@@ -91,8 +98,8 @@ export class Guy {
       this.torso = group;
     }
 
-    this.armL = this.arm(-76, jacket ? undefined : sweater);
-    this.armR = this.arm(76, jacket ? undefined : sweater);
+    this.armL = this.arm(-1, jacket ? undefined : sweater);
+    this.armR = this.arm(1, jacket ? undefined : sweater);
 
     this.head = g(this.body);
     this.drawHead(jacket);
@@ -103,22 +110,47 @@ export class Guy {
     this.apply();
   }
 
-  private leg(x: number): SVGGElement {
-    const leg = g(this.body);
-    el('rect', { x: -18, y: 0, width: 36, height: 160, rx: 11, fill: this.look.pants }, leg);
-    el('ellipse', { cx: 0, cy: 164, rx: 27, ry: 13, fill: '#231610' }, leg);
-    leg.dataset.x = String(x);
+  /** A trouser leg that hangs from the hip, with a shoe that points outwards. `side` is -1 or 1. */
+  private leg(side: number): SVGGElement {
+    const outer = g(this.body, { transform: `scale(${side} 1)` });
+    const leg = g(outer);
+    const pants = this.look.pants;
+    el('path', { d: 'M -26 0 L 24 0 Q 25 80 19 164 L -21 164 Q -28 80 -26 0 Z', fill: pants }, leg);
+    el('path', { d: 'M -26 0 L 24 0 Q 25 80 19 164 L -21 164 Q -28 80 -26 0 Z', fill: 'url(#shade)' }, leg);
+    el('path', { d: 'M -3 10 Q -2 90 -1 160', fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.18 }, leg);
+    el('path', { d: 'M -22 150 Q 0 158 20 150', fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.2 }, leg);
+    // The shoe: toe out, heel under the leg.
+    el('path', { d: 'M 16 160 Q 22 170 20 180 L -36 180 Q -48 180 -46 171 Q -44 162 -28 160 Z', fill: '#2a1a10' }, leg);
+    el('path', { d: 'M 20 180 L -36 180 Q -48 180 -46 174 L 20 174 Z', fill: '#120a06' }, leg);
+    el('path', { d: 'M -36 165 Q -30 162 -22 163', fill: 'none', stroke: '#fff', 'stroke-width': 2, opacity: 0.18, 'stroke-linecap': 'round' }, leg);
     return leg;
   }
 
-  private arm(x: number, sweater: Sweater | undefined): SVGGElement {
-    const arm = g(this.body);
-    el('rect', { x: -14, y: 0, width: 28, height: 120, rx: 12, fill: this.look.skin }, arm);
-    el('rect', { x: -19, y: -8, width: 38, height: 44, rx: 13, fill: sweater ? this.look.tee : AHTI_LOOK.tee }, arm);
-    if (sweater) this.sweaterParts.push(drawSleeve(arm, sweater));
-    el('circle', { cx: 0, cy: 132, r: 17, fill: this.look.skin }, arm);
-    arm.dataset.x = String(x);
-    return arm;
+  /**
+   * An arm in two parts that hangs from the shoulder. It is drawn as the left arm;
+   * the right one is the same arm in a mirrored group.
+   */
+  private arm(mirror: number, sweater: Sweater | undefined): { arm: SVGGElement; fore: SVGGElement } {
+    const side = g(this.body, { transform: `scale(${-mirror} 1)` });
+    const arm = g(side);
+    const skin = this.look.skin;
+    const tee = sweater ? this.look.tee : AHTI_LOOK.tee;
+    const upperArm = 'M -17 0 Q -17 -16 0 -16 Q 17 -16 17 0 Q 17 40 13 74 L -13 74 Q -17 40 -17 0 Z';
+    el('path', { d: upperArm, fill: skin }, arm);
+    el('path', { d: 'M -21 0 Q -21 -20 0 -20 Q 21 -20 21 0 L 20 40 Q 0 46 -20 40 Z', fill: tee }, arm);
+    const fore = g(arm);
+    el('circle', { cx: 0, cy: 0, r: 13, fill: skin }, fore);
+    el('path', { d: 'M -13 0 Q -14 34 -10 62 L 10 62 Q 14 34 13 0 Z', fill: skin }, fore);
+    // A mitten of a hand with the thumb towards the body.
+    const hand = g(fore, { transform: 'translate(0 60)' });
+    el('path', { d: 'M 8 2 C 17 2 21 12 15 18 C 11 16 9 11 8 7 Z', fill: skin, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5 }, hand);
+    el('path', { d: 'M -12 -2 C -15 14 -11 28 0 29 C 11 29 13 16 12 -2 Z', fill: skin, stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5 }, hand);
+    el('path', { d: 'M -6 16 L -6 25 M 0 17 L 0 27 M 6 16 L 6 24', stroke: '#000', 'stroke-opacity': 0.15, 'stroke-width': 1.5, 'stroke-linecap': 'round' }, hand);
+    if (sweater) this.sweaterParts.push(...drawSleeve(arm, fore, sweater));
+    else el('path', { d: upperArm, fill: 'url(#shade)' }, arm);
+    // The sleeve goes under the hand.
+    fore.append(hand);
+    return { arm, fore };
   }
 
   private drawOveralls(): void {
@@ -137,11 +169,15 @@ export class Guy {
   private drawHead(janitor: boolean): void {
     const { skin, hair, hairStyle, beard } = this.look;
     set(this.head, { transform: 'translate(0 -398)' });
-    el('ellipse', { cx: -45, cy: 4, rx: 9, ry: 13, fill: skin }, this.head);
-    el('ellipse', { cx: 45, cy: 4, rx: 9, ry: 13, fill: skin }, this.head);
-    el('ellipse', { cx: 0, cy: 0, rx: 46, ry: 50, fill: skin }, this.head);
-    el('ellipse', { cx: -26, cy: 16, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.35 }, this.head);
-    el('ellipse', { cx: 26, cy: 16, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.35 }, this.head);
+    for (const x of [-1, 1]) {
+      el('path', { d: `M ${x * 40} -10 Q ${x * 56} -14 ${x * 54} 4 Q ${x * 52} 20 ${x * 40} 18 Z`, fill: skin }, this.head);
+      el('path', { d: `M ${x * 44} -4 Q ${x * 51} -4 ${x * 49} 6`, fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0.15 }, this.head);
+    }
+    el('path', { d: 'M 0 -52 C 30 -52 46 -32 46 -4 C 46 22 36 40 20 48 Q 0 56 -20 48 C -36 40 -46 22 -46 -4 C -46 -32 -30 -52 0 -52 Z', fill: skin }, this.head);
+    el('path', { d: 'M 32 -40 C 44 -26 48 -4 42 18 C 36 36 24 46 10 50 Q 30 52 40 30 C 50 8 46 -22 32 -40 Z', fill: '#000', opacity: 0.07 }, this.head);
+    el('ellipse', { cx: -27, cy: 14, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.3 }, this.head);
+    el('ellipse', { cx: 27, cy: 14, rx: 9, ry: 5, fill: '#ff7a7a', opacity: 0.3 }, this.head);
+    el('path', { d: 'M -1 -2 Q -8 9 -3 12 Q 2 14 6 10', fill: 'none', stroke: '#000', 'stroke-width': 2.5, opacity: 0.22, 'stroke-linecap': 'round' }, this.head);
     if (beard) {
       el('path', { d: 'M -44 6 Q -40 62 0 64 Q 40 62 44 6 Q 30 30 0 32 Q -30 30 -44 6 Z', fill: hair }, this.head);
     }
@@ -226,13 +262,18 @@ export class Guy {
 
   private tick(dt: number): void {
     if (this.walking > 0) {
+      // Seen from the front: each knee lifts in turn, and the body rocks over the standing foot.
       this.phase += dt * 0.012 * this.walking;
-      const swing = Math.sin(this.phase);
-      this.legL_ = swing * 20;
-      this.legR_ = -swing * 20;
-      this.bob = -Math.abs(Math.cos(this.phase)) * 9;
+      const step = Math.sin(this.phase);
+      this.liftL = Math.max(0, step) * 22;
+      this.liftR = Math.max(0, -step) * 22;
+      this.sway = step * 2.2;
+      this.bob = -Math.abs(step) * 7;
     } else {
       this.bob *= 0.8;
+      this.sway *= 0.8;
+      this.liftL *= 0.7;
+      this.liftR *= 0.7;
     }
     this.apply();
   }
@@ -241,12 +282,19 @@ export class Guy {
     const jitterX = this.shake ? (Math.random() - 0.5) * this.shake : 0;
     const jitterY = this.shake ? (Math.random() - 0.5) * this.shake : 0;
     set(this.root, { transform: `translate(${this.x} ${this.y}) scale(${this.s})` });
-    set(this.body, { transform: `rotate(${this.rot}) translate(${jitterX} ${this.bob + jitterY})` });
-    set(this.legL, { transform: `translate(-24 -172) rotate(${this.legL_})` });
-    set(this.legR, { transform: `translate(24 -172) rotate(${this.legR_})` });
-    set(this.armL, { transform: `translate(-76 -326) rotate(${this.armL_})` });
-    set(this.armR, { transform: `translate(76 -326) rotate(${-this.armR_})` });
+    set(this.body, { transform: `rotate(${this.rot + this.sway}) translate(${jitterX} ${this.bob + jitterY})` });
+    // A lifted leg is shorter: the knee comes towards the viewer.
+    set(this.legL, { transform: `translate(-28 -180) rotate(${this.legL_}) scale(1 ${1 - this.liftL / 180})` });
+    set(this.legR, { transform: `translate(-28 -180) rotate(${-this.legR_}) scale(1 ${1 - this.liftR / 180})` });
+    this.pose(this.armL, this.armL_);
+    this.pose(this.armR, this.armR_);
     set(this.head, { transform: `translate(0 -398) rotate(${this.headTilt})` });
+  }
+
+  /** The elbow bends more as the arm goes up, so raised hands come in over the head. */
+  private pose(parts: { arm: SVGGElement; fore: SVGGElement }, raise: number): void {
+    set(parts.arm, { transform: `translate(-72 -330) rotate(${raise})` });
+    set(parts.fore, { transform: `translate(0 72) rotate(${-(8 + raise * 0.16)})` });
   }
 
   /** Walks or runs to a spot; `s` is the size there, smaller further back in the room. */
