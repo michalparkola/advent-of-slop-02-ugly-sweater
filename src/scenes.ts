@@ -1,19 +1,22 @@
 // The six sweaters and what each one does to the person wearing it.
-import { ease, lerp, onTick, rand, tween, wait } from './anim';
+import { ease, lerp, now, onTick, rand, tween, wait } from './anim';
 import { AHTI_LOOK, Guy, randomLook } from './guy';
 import { DOOR, type Room } from './room';
 import {
+  FIRE,
   type Point,
   type Stage,
   STAND,
   blob,
+  burnLetter,
+  burnToAsh,
+  douse,
   enter,
   flame,
-  overHead,
+  puffs,
   raceClock,
   rip,
   runOut,
-  say,
   tick,
 } from './stage';
 import { el, g, set } from './svg';
@@ -21,7 +24,21 @@ import { MOTIF_Y, SWEATERS, type SceneId, motifCells } from './sweaters';
 
 export type Scene = (stage: Stage) => Promise<void>;
 
-const newGuy = (stage: Stage, id: SceneId): Guy => new Guy(stage.room.actors, randomLook(), SWEATERS[id]);
+const newGuy = (stage: Stage, id: SceneId): Guy => {
+  const guy = new Guy(stage.room.actors, randomLook(), SWEATERS[id]);
+  stage.actors.push(guy);
+  return guy;
+};
+
+/** He holds out his arms to show off the sweater. */
+const showOff = async (guy: Guy, duration: number): Promise<void> => {
+  await guy.arms(48, 48, 450);
+  await wait(duration - 900);
+  await guy.arms(6, 6, 450);
+};
+
+/** Size of a sweater in the fireplace. */
+const IN_FIRE = 0.45;
 
 /** Makes the knitted motif twitch. */
 const twitch = (stage: Stage, guy: Guy, strength: () => number): void => {
@@ -38,12 +55,12 @@ const tree: Scene = async (stage) => {
   const guy = newGuy(stage, 'tree');
   await enter(stage, guy);
   guy.setFace('smug');
-  await say(stage, overHead(guy), 'Ho ho ho! Like my sweater?', 2200);
+  await showOff(guy, 2200);
   let wiggle = 0;
   twitch(stage, guy, () => wiggle);
   wiggle = 1.5;
   guy.setFace('worried');
-  await say(stage, overHead(guy), '…why is it rustling?', 1700);
+  await wait(1700);
 
   // Little twigs that sprout from the knitted tree and move with the guy.
   const twigs: SVGPathElement[] = [];
@@ -107,12 +124,12 @@ const tree: Scene = async (stage) => {
     lean.value = k;
   });
   await wait(900);
-  await say(stage, overHead(guy), 'IT WANTS TO GO HOME!', 1500, true);
+  await wait(1500);
   await growing;
 
   const flat = await rip(stage, guy, chest);
   // The branch pulls the sweater into the big tree, where it hangs like an ornament.
-  const run = runOut(stage, guy, 'KEEP IT!');
+  const run = runOut(stage, guy);
   await tween(
     1900,
     (k) => {
@@ -147,18 +164,18 @@ const threads: Scene = async (stage) => {
   const { room } = stage;
   const guy = newGuy(stage, 'threads');
   await enter(stage, guy);
-  await say(stage, overHead(guy), 'Merry Christmas! Grandma knitted it.', 2300);
+  await showOff(guy, 2300);
   const nose = guy.motif ? [...guy.motif.querySelectorAll('[data-cell="R"]')] : [];
   tick(stage, (_dt, t) => nose.forEach((n) => set(n, { opacity: 0.5 + 0.5 * Math.sin(t * 0.02) })));
   guy.setFace('worried');
-  await say(stage, overHead(guy), 'Is that… a loose thread?', 1700);
+  await wait(1700);
 
   // The sweater unravels from the hem up.
   const clip = el('clipPath', { id: `unravel-${Date.now()}` }, room.defs);
-  const clipRect = el('rect', { x: -120, y: -360, width: 240, height: 194 }, clip);
+  const clipRect = el('rect', { x: -120, y: -360, width: 240, height: 202 }, clip);
   stage.stops.push(() => clip.remove());
   if (guy.torso) set(guy.torso, { 'clip-path': `url(#${clip.id})` });
-  let hem = -166;
+  let hem = -160;
 
   const coils: Coil[] = [
     { y0: 0, dir: 1, rise: 0.3, amp: 90, freq: 0.034, phase: 0, max: 600, len: 0 },
@@ -198,8 +215,8 @@ const threads: Scene = async (stage) => {
     3000,
     (k) => {
       for (const c of coils) c.len = c.max * k;
-      hem = -166 - 70 * k;
-      set(clipRect, { height: 194 - 70 * k });
+      hem = -160 - 70 * k;
+      set(clipRect, { height: 202 - 70 * k });
       guy.armL_ = lerp(6, 2, k);
       guy.armR_ = lerp(6, 2, k);
     },
@@ -207,7 +224,7 @@ const threads: Scene = async (stage) => {
   );
   guy.setFace('scream');
   guy.shake = 5;
-  await say(stage, overHead(guy), 'LET GO OF ME!!', 1400, true);
+  await wait(1400);
 
   // He tears free: the threads snap and fall.
   snapped = true;
@@ -216,68 +233,45 @@ const threads: Scene = async (stage) => {
     if (fall) void tween(600, (k) => set(c.front, { transform: `translate(0 ${80 * k})`, opacity: 1 - k }), ease.in);
     set(c.back, { opacity: 0 });
   }
-  const flat = await rip(stage, guy);
-  // Two threads crawl from the sweater after him.
+  // He throws it in the fire. Two threads try to crawl out after him, and burn.
+  const flat = await rip(stage, guy, FIRE, IN_FIRE);
+  const run = runOut(stage, guy);
   const crawlers = [0, 1].map((i) => ({
     i,
     len: 0,
-    node: el('path', { fill: 'none', stroke: '#e0262f', 'stroke-width': 6, 'stroke-linecap': 'round' }, stage.front),
+    node: el('path', { fill: 'none', stroke: '#e0262f', 'stroke-width': 4, 'stroke-linecap': 'round' }, stage.front),
   }));
   tick(stage, (_dt, t) => {
     for (const c of crawlers) {
-      let d = `M ${flat.x - 40} ${flat.y + 10 + c.i * 8}`;
-      for (let s = 0; s <= c.len; s += 8) {
-        d += ` L ${flat.x - 40 - s} ${flat.y + 10 + c.i * 8 - s * 0.12 + Math.sin(s * 0.08 - t * 0.012 + c.i * 2) * 10}`;
+      const y0 = flat.y + 4 + c.i * 6;
+      let d = `M ${flat.x - 30} ${y0}`;
+      for (let s = 0; s <= c.len; s += 6) {
+        d += ` L ${flat.x - 30 - s} ${y0 - s * (0.5 - c.i * 0.35) + Math.sin(s * 0.1 - t * 0.014 + c.i * 2) * 7}`;
       }
       set(c.node, { d });
     }
   });
-  stage.undo.push((k) => crawlers.forEach((c) => (c.len = Math.min(c.len, 300 * (1 - k)))));
-  void tween(1800, (k) => crawlers.forEach((c) => (c.len = 300 * k)), ease.out);
-  await runOut(stage, guy, 'AAAAH!');
-  await wait(900);
+  await tween(900, (k) => crawlers.forEach((c) => (c.len = 110 * k)), ease.out);
+  void tween(1600, (k) => crawlers.forEach((c) => {
+    c.len = 110 * (1 - k);
+    set(c.node, { stroke: k > 0.3 ? '#3a1a10' : '#e0262f' });
+  }), ease.in);
+  await Promise.all([run, burnToAsh(stage, flat)]);
+  await wait(700);
 };
 
 // ---------------------------------------------------------------- 3. Candles that catch fire
-
-const smoke = (stage: Stage, source: () => Point | undefined, rate: number): (() => void) => {
-  let acc = 0;
-  const puffs: { node: SVGCircleElement; x: number; y: number; age: number; drift: number }[] = [];
-  let on = true;
-  tick(stage, (dt) => {
-    acc += dt * rate;
-    const p = on ? source() : undefined;
-    while (acc > 1000) {
-      acc -= 1000;
-      if (p) {
-        puffs.push({ node: el('circle', { r: 10, fill: '#6b6b6b' }, stage.back), x: p.x + rand(-20, 20), y: p.y, age: 0, drift: rand(-0.03, 0.03) });
-      }
-    }
-    for (const puff of [...puffs]) {
-      puff.age += dt;
-      puff.y -= dt * 0.08;
-      puff.x += dt * puff.drift;
-      const k = puff.age / 2600;
-      set(puff.node, { cx: puff.x, cy: puff.y, r: 10 + 40 * k, opacity: 0.5 * (1 - k) });
-      if (k >= 1) {
-        puff.node.remove();
-        puffs.splice(puffs.indexOf(puff), 1);
-      }
-    }
-  });
-  return () => (on = false);
-};
 
 const candles: Scene = async (stage) => {
   const guy = newGuy(stage, 'candles');
   await enter(stage, guy);
   guy.setFace('smug');
-  await say(stage, overHead(guy), 'Feeling festive tonight!', 2000);
+  await showOff(guy, 2000);
   const lit = guy.motif ? [...guy.motif.querySelectorAll('[data-cell="Y"], [data-cell="O"]')] : [];
   tick(stage, (_dt, t) => lit.forEach((n, i) => set(n, { opacity: 0.6 + 0.4 * Math.sin(t * 0.03 + i) })));
   guy.setFace('worried');
   const fan = onTick((_dt, t) => (guy.armR_ = 110 + Math.sin(t * 0.03) * 30));
-  await say(stage, overHead(guy), 'Is it warm in here?', 1800);
+  await wait(1800);
 
   // Real flames grow from the knitted ones, then spread over the whole sweater.
   const sweater = SWEATERS.candles;
@@ -289,7 +283,7 @@ const candles: Scene = async (stage) => {
     { x: -60, y: -300 }, { x: 55, y: -310 }, { x: -40, y: -200 }, { x: 50, y: -190 }, { x: 0, y: -180 }, { x: -70, y: -250 }, { x: 70, y: -250 },
   ];
   const extra = guy.torso ? spread.map((p) => flame(stage, guy.torso as SVGGElement, p.x, p.y, 0)) : [];
-  const stopSmoke = smoke(stage, () => guy.world(0, -350), 5);
+  const stopSmoke = puffs(stage, () => guy.world(0, -350), 5);
   fan();
   guy.setFace('scream');
   guy.shake = 3;
@@ -298,18 +292,13 @@ const candles: Scene = async (stage) => {
     flames.forEach((f) => (f.size = 0.6 + 0.6 * k));
     extra.forEach((f, i) => (f.size = Math.max(0, Math.min(1, k * 2 - i * 0.2)) * 0.9));
   });
-  await say(stage, overHead(guy), 'I’M ON FIRE!', 1200, true);
+  await wait(1200);
   stopSmoke();
 
-  const flat = await rip(stage, guy);
-  // The thrown sweater burns on the floor.
-  const floorFire = g(stage.front, { transform: `translate(${flat.x} ${flat.y})` });
-  const onFloor = [-70, -35, 0, 35, 70].map((x, i) => flame(stage, floorFire, x, 18 - (i % 2) * 10, 0));
-  void tween(800, (k) => onFloor.forEach((f, i) => (f.size = k * (1.1 + (i % 2) * 0.4))), ease.out);
-  smoke(stage, () => ({ x: flat.x, y: flat.y - 40 }), 6);
-  stage.undo.push((k) => onFloor.forEach((f) => (f.size = Math.min(f.size, 1.5 * (1 - k)))));
-  await runOut(stage, guy, 'HOT HOT HOT!');
-  await wait(1100);
+  // Into the fireplace with it, where fire belongs.
+  const flat = await rip(stage, guy, FIRE, IN_FIRE);
+  await Promise.all([runOut(stage, guy), burnToAsh(stage, flat)]);
+  await wait(900);
 };
 
 // ---------------------------------------------------------------- 4. A snowman with a blizzard inside
@@ -325,7 +314,7 @@ const snowman: Scene = async (stage) => {
   const guy = newGuy(stage, 'snowman');
   await enter(stage, guy);
   guy.setFace('smug');
-  await say(stage, overHead(guy), 'Snow way you’ve seen a cooler sweater.', 2400);
+  await showOff(guy, 2400);
   const eyes = guy.motif ? [...guy.motif.querySelectorAll('[data-cell="K"]')].slice(11, 13) : [];
   tick(stage, (_dt, t) => eyes.forEach((e) => set(e, { opacity: Math.sin(t * 0.004) > 0.92 ? 0 : 1 })));
   let wiggle = 0;
@@ -333,7 +322,7 @@ const snowman: Scene = async (stage) => {
   guy.setFace('worried');
   guy.shake = 1.5;
   wiggle = 1;
-  await say(stage, overHead(guy), 'Why is it s-so cold…?', 1800);
+  await wait(1800);
 
   // A blizzard pours out of the chest.
   const flakes: { node: SVGElement; x: number; y: number; vx: number; vy: number; age: number; spin: number }[] = [];
@@ -396,18 +385,24 @@ const snowman: Scene = async (stage) => {
     frostLevel(room, k);
     pileSize = k;
   });
-  await say(stage, overHead(guy), 'B-B-BRRRAAAH!', 1300, true);
+  await wait(1300);
 
-  const flat = await rip(stage, guy);
+  // In the fire, the frozen wool nearly puts it out. Then the fire wins.
+  const flat = await rip(stage, guy, FIRE, IN_FIRE);
   source = () => ({ x: flat.x, y: flat.y - 10 });
+  rate = 50;
   void tween(800, (k) => {
     frozen = 1 - k;
     frostLevel(room, 1 - k);
   });
-  await runOut(stage, guy, 'TOO COLD!');
-  await wait(800);
-  rate = 60;
-  await wait(500);
+  const run = runOut(stage, guy);
+  await douse(stage, flat, async () => {
+    await wait(1200);
+    rate = 0;
+    await wait(600);
+  });
+  await Promise.all([run, burnToAsh(stage, flat)]);
+  await wait(700);
 };
 
 // ---------------------------------------------------------------- 5. A gingerbread army
@@ -448,11 +443,11 @@ const gingerbread: Scene = async (stage) => {
   const guy = newGuy(stage, 'gingerbread');
   await enter(stage, guy);
   guy.setFace('smug');
-  await say(stage, overHead(guy), 'Baked fresh this morning! The sweater, I mean.', 2500);
+  await showOff(guy, 2500);
   let wiggle = 1;
   twitch(stage, guy, () => wiggle);
   guy.setFace('worried');
-  await say(stage, overHead(guy), 'Did that one just… wink?', 1700);
+  await wait(1700);
 
   const cookies: Cookie[] = [];
   tick(stage, (_dt, t) => {
@@ -516,14 +511,15 @@ const gingerbread: Scene = async (stage) => {
   const ear = guy.world(50, -420);
   set(biter, { x: ear.x + 20, y: ear.y - 10 });
   guy.shake = 6;
-  await say(stage, overHead(guy), 'OW! IT BIT MY EAR!', 1300, true);
+  await wait(1300);
   biter.remove();
 
-  // He throws the sweater off; the cookies on him fall, and they all chase him to the door.
+  // He throws the sweater in the fire; the cookies on him fall, and they all chase him to the door.
   for (const { c } of climbers) void hop(c, { x: c.x + rand(-40, 40), y: STAND.y + rand(0, 40) }, 500, 30);
   climbers.length = 0;
-  await rip(stage, guy);
-  const run = runOut(stage, guy, 'GET THEM OFF!');
+  const flat = await rip(stage, guy, FIRE, IN_FIRE);
+  const burning = burnToAsh(stage, flat);
+  const run = runOut(stage, guy);
   await wait(300);
   const chase = cookies.map(async (c, i) => {
     await wait(i * 60);
@@ -533,7 +529,7 @@ const gingerbread: Scene = async (stage) => {
     }
   });
   await run;
-  await Promise.all(chase);
+  await Promise.all([...chase, burning]);
   // Bonk: the door is shut, and they fall over.
   for (const c of cookies) void tween(300, (k) => (c.r = -90 * k * (c.seed > 5 ? 1 : -1)), ease.outBack);
   room.svg.classList.add('bump');
@@ -573,11 +569,11 @@ const ravens: Scene = async (stage) => {
   void tween(2400, (k) => set(room.dark, { opacity: 0.35 * k }));
   stage.undo.push((k) => set(room.dark, { opacity: Math.min(Number(room.dark.getAttribute('opacity')), 0.35 * (1 - k)) }));
   await enter(stage, guy);
-  await say(stage, overHead(guy), 'Grandpa’s old sweater. Smells like the attic.', 2500);
+  await showOff(guy, 2500);
   const eyes = guy.motif ? [...guy.motif.querySelectorAll('[data-cell="R"]')] : [];
   tick(stage, (_dt, t) => eyes.forEach((e) => set(e, { opacity: 0.4 + 0.6 * Math.abs(Math.sin(t * 0.008)) })));
   guy.setFace('worried');
-  await say(stage, overHead(guy), '…did they just blink?', 1800);
+  await wait(1800);
 
   // Lightning.
   const flash = el('rect', { width: 1600, height: 900, fill: '#fff', opacity: 0, 'pointer-events': 'none' }, stage.front);
@@ -603,7 +599,7 @@ const ravens: Scene = async (stage) => {
   });
   const head = (): Point => guy.world(0, -400);
   const circling = (i: number, radius: number, speed: number) => (): Point => {
-    const a = performance.now() * 0.001 * speed + i;
+    const a = now() * 0.001 * speed + i;
     const c = head();
     return { x: c.x + Math.cos(a) * radius, y: c.y - 60 + Math.sin(a) * radius * 0.45 };
   };
@@ -619,10 +615,9 @@ const ravens: Scene = async (stage) => {
   const perched = flock[0];
   if (perched) perched.target = () => ({ x: 860, y: 214 });
   await wait(1200);
-  if (perched) await say(stage, () => ({ x: perched.x, y: perched.y - 30 }), 'Nevermore.', 1600);
+  await wait(1600);
 
   // He makes for the door. It slams in his face.
-  void say(stage, overHead(guy), 'LET ME OUT!', 1300, true);
   void room.door(true, 300);
   await guy.walkTo(280, 770, 0.94, 700, 2.4);
   await room.door(false, 120);
@@ -633,7 +628,7 @@ const ravens: Scene = async (stage) => {
     r.pull = 7;
     r.target = () => {
       const p = guy.world(rand(-60, 60) + Math.sin(i) * 20, -380 + (i % 4) * 60);
-      return { x: p.x, y: p.y + Math.sin(performance.now() * 0.02 + i) * 14 };
+      return { x: p.x, y: p.y + Math.sin(now() * 0.02 + i) * 14 };
     };
   });
   await wait(400);
@@ -695,6 +690,7 @@ const ravens: Scene = async (stage) => {
 
   // Ahti the janitor comes in whistling and takes the body away.
   const ahti = new Guy(room.actors, AHTI_LOOK, 'janitor');
+  stage.actors.push(ahti);
   ahti.setFace('whistle');
   const notes = tick(stage, (_dt, t) => {
     if (Math.random() < 0.02) {
@@ -708,8 +704,10 @@ const ravens: Scene = async (stage) => {
   await ahti.walkTo(fallen.x - 70, fallen.y, 1, 500);
   notes();
   ahti.setFace('grim');
-  await say(stage, overHead(ahti), 'Another one.', 1400);
-  await say(stage, overHead(ahti), 'They never read the letter.', 1800);
+  // He looks at the body, then up at the letter on the mantel, and shakes his head.
+  await wait(900);
+  await tween(1400, (k) => (ahti.rot = Math.sin(k * Math.PI * 3) * 4), ease.linear);
+  ahti.rot = 0;
   await ahti.arms(10, 46, 400);
   // Drag him out by the ankles, leaving a smear.
   const smearEdge = el('path', { fill: 'none', stroke: '#2a0105', 'stroke-width': 50, 'stroke-linecap': 'round', opacity: 0.85 }, stage.back);
@@ -742,7 +740,10 @@ const ravens: Scene = async (stage) => {
   ahti.remove();
   guy.remove();
   await room.door(false, 500);
-  await wait(1500);
+  await wait(900);
+  // Nobody read the letter. Now nobody can.
+  await burnLetter(stage);
+  await wait(1200);
 };
 
 export const SCENES: Record<SceneId, Scene> = { tree, threads, candles, snowman, gingerbread, ravens };

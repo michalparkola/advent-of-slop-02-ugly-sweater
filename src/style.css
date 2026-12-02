@@ -21,13 +21,46 @@ body {
   display: block;
 }
 
-.bubble text {
-  font-family: 'Patrick Hand', 'Comic Sans MS', cursive;
+#app svg.zoomed {
+  touch-action: none;
+  cursor: grab;
 }
 
-.bubble.shout text {
-  font-weight: 700;
-  letter-spacing: 0.04em;
+#app svg.zoomed:active {
+  cursor: grabbing;
+}
+
+.clock {
+  cursor: zoom-in;
+  outline: none;
+  transition: filter 0.2s;
+}
+
+.zoomed .clock {
+  cursor: inherit;
+}
+
+svg:not(.zoomed) .clock:hover,
+svg:not(.zoomed) .clock:focus-visible {
+  filter: drop-shadow(0 0 6px #ffe9a8) drop-shadow(0 0 14px #ffcf5a);
+}
+
+.clock-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgb(13 8 5 / 0.8);
+  color: #f4ead2;
+  font: 0.95rem/1.35 Georgia, serif;
+  text-align: center;
+  pointer-events: none;
 }
 
 .letter {

@@ -1,9 +1,10 @@
 import './style.css';
 import { setSpeed, wait } from './anim';
-import { ScenePicker, ravensCookie, shouldPlayRavens } from './logic';
+import { clockZoom } from './clockzoom';
+import { ScenePicker, hasSeenRavens, isRavensHourOnClock, ravensCookie, shouldPlayRavens } from './logic';
 import { buildRoom } from './room';
 import { NORMAL_SCENES, SCENES } from './scenes';
-import { newStage, rewind } from './stage';
+import { abandon, newStage, rewind } from './stage';
 import type { SceneId } from './sweaters';
 
 const app = document.querySelector<HTMLElement>('#app');
@@ -11,6 +12,8 @@ const dialog = document.querySelector<HTMLDialogElement>('#letter');
 if (app === null || dialog === null) throw new Error('Missing #app or #letter in index.html');
 
 const room = buildRoom(app);
+// The ravens burned the letter. It stays burned.
+if (hasSeenRavens(document.cookie)) room.letterGone();
 
 const openLetter = (): void => {
   if (!dialog.open) dialog.showModal();
@@ -37,6 +40,16 @@ if (import.meta.env.DEV) {
   if (speed > 0) setSpeed(speed);
 }
 
+// The clock set to the ravens' hour calls them at once, if this viewer has not met them yet.
+let current: SceneId | undefined;
+let ravensCalled = false;
+let cut: (() => void) | undefined;
+clockZoom(room, () => {
+  if (current === 'ravens' || !isRavensHourOnClock(room.clock.time()) || hasSeenRavens(document.cookie)) return;
+  ravensCalled = true;
+  cut?.();
+});
+
 const show = async (): Promise<void> => {
   await document.fonts.ready;
   const picker = new ScenePicker(NORMAL_SCENES, Math.random);
@@ -45,7 +58,10 @@ const show = async (): Promise<void> => {
   await wait(800);
   for (;;) {
     let id: SceneId;
-    if (first !== undefined) {
+    if (ravensCalled) {
+      id = 'ravens';
+      ravensCalled = false;
+    } else if (first !== undefined) {
       id = first;
       if (id !== 'ravens') picker.markPlayed(id);
       first = undefined;
@@ -53,11 +69,24 @@ const show = async (): Promise<void> => {
       id = picker.next();
     }
     app.dataset.scene = id;
+    current = id;
     const stage = newStage(room, () => {
       document.cookie = ravensCookie();
     });
-    await SCENES[id](stage);
-    await rewind(stage);
+    const played = (async () => {
+      await SCENES[id](stage);
+      await rewind(stage);
+      return 'played' as const;
+    })();
+    const stopped = new Promise<'cut'>((resolve) => (cut = () => resolve('cut')));
+    const result = await Promise.race([played, stopped]);
+    cut = undefined;
+    current = undefined;
+    if (result === 'cut') {
+      abandon(stage);
+      await wait(400);
+      continue;
+    }
     await wait(700);
   }
 };
